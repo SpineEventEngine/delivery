@@ -34,6 +34,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # The same mirror as in `build-on-ubuntu.yml`; see the comment there.
+      - name: Read Maven Central through a mirror
+        shell: bash
+        run: |
+          init_d="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_d"
+          cp ./config/scripts/central-mirror.init.gradle.kts "$init_d/"
+
       # The same service account `publish.yml` uses for Maven. Its project-level
       # Artifact Registry Writer role covers the `containers` repository too.
       - name: Decrypt GCAR credentials
