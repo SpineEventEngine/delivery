@@ -36,7 +36,7 @@ final class DeliveryBootstrapperTest {
     void beNpeSafe() {
         assertThrows(
                 NullPointerException.class,
-                () -> DeliveryBootstrapper.newInstance().init(node, null)
+                () -> DeliveryBootstrapper.newInstance().init(node)
         );
         var tester = new NullPointerTester();
         tester.testAllPublicInstanceMethods(DeliveryBootstrapper.newInstance());
@@ -47,7 +47,7 @@ final class DeliveryBootstrapperTest {
     void bootstrapDeliveryConfig() {
         var builder = DeliveryBootstrapper.newInstance()
                                           .withChannel(NoOpChannel::new)
-                                          .init(node, null);
+                                          .init(node);
         assertThat(builder.hasInboxStorage())
                 .isTrue();
         assertThat(builder.hasWorkRegistry())

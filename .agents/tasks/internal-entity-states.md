@@ -23,10 +23,11 @@ CoreJvm, and keep the entity states of Delivery inside their Bounded Context.
 - `(type_url_prefix)` is ignored since Base `.475`, so it is removed from the proto files.
 - `TypeUrl` is deprecated; the tests use `TypeName`. `InboxId.type_url` is now `type_name`,
   with the same field number.
-- `AbstractDeliveryBootstrapper.init()` takes a `NodeId` and a nullable `StorageFactory`, like
-  `Delivery.newBuilder()`. The Delivery Server does not store the catch-ups. They used to go to
-  the storage factory of the global `ServerEnvironment`, which no longer exists. Without
-  the parameter, they would silently move to memory.
+- `AbstractDeliveryBootstrapper.init()` takes a `NodeId`. It used to come from the global
+  `ServerEnvironment`, which no longer exists.
+- The catch-ups used to go to the storage factory of that environment too. Their storage belongs
+  to the application, so the bootstrapper does not create it: the application sets it with
+  `DeliveryBuilder.setCatchUpStorage()`.
 - `InboxMessage.context` is required, but Spine 1.x clients do not send it. The server never
   validates the messages it stores, and `InboxServiceSpec` now covers this.
 - The demo builds a `ServerEnvironment` and an `Application` of its own.

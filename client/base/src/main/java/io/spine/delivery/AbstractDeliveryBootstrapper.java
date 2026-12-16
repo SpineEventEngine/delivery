@@ -22,13 +22,13 @@ import io.spine.delivery.client.SessionRegistryClient;
 import io.spine.delivery.client.WorkRegistry;
 import io.spine.delivery.client.strategy.Propagate;
 import io.spine.server.NodeId;
+import io.spine.server.delivery.CatchUpStorage;
 import io.spine.server.delivery.Delivery;
 import io.spine.server.delivery.DeliveryBuilder;
 import io.spine.server.delivery.InboxStorage;
 import io.spine.server.delivery.ShardedWorkRegistry;
-import io.spine.server.storage.StorageFactory;
+import io.spine.server.storage.memory.InMemoryStorageFactory;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -68,18 +68,18 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
      * Initializes the underlying {@code DeliveryBuilder} using this bootstrapper configurations.
      *
      * <p>The Delivery Server stores the inbox messages and the shard sessions. It does not store
-     * the state of the catch-up processes, so the {@code CatchUpStorage} is created by the given
-     * {@code storageFactory}, unless a {@code CatchUpStorage} is set in the returned builder.
+     * the state of the catch-up processes, which belongs to the application. The application
+     * sets the {@link DeliveryBuilder#setCatchUpStorage(CatchUpStorage) CatchUpStorage} in
+     * the returned builder. All the nodes of the application must share the stored data, because
+     * any of them may deliver the messages of a catch-up. If the storage is not set, the state
+     * is kept in the memory of the node, which suits only an application with a single node.
      *
      * @param nodeId
      *         the identifier of the server node on which the built {@code Delivery} runs;
      *         it must be unique among the running nodes, because the Delivery Server lets
      *         a worker with the same ID pick up a shard that is already held
-     * @param storageFactory
-     *         the factory of the {@code CatchUpStorage},
-     *         or {@code null} to keep the state of the catch-up processes in memory
      */
-    public final DeliveryBuilder init(NodeId nodeId, @Nullable StorageFactory storageFactory) {
+    public final DeliveryBuilder init(NodeId nodeId) {
         checkNotNull(nodeId);
         checkNotNull(channel, "The gRPC channel must not be `null`.");
         InboxStorage inboxStorage = new RemoteInboxStorage(
@@ -88,7 +88,9 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
         ShardedWorkRegistry workRegistry = new WorkRegistry(
                 memoize(() -> newSessionRegistryClient(channel))
         );
-        return Delivery.newBuilder(nodeId, storageFactory)
+        // Serves only the catch-ups, and only if the application does not set their storage.
+        var defaultStorage = InMemoryStorageFactory.newInstance();
+        return Delivery.newBuilder(nodeId, defaultStorage)
                 .setInboxStorage(inboxStorage)
                 .setWorkRegistry(workRegistry);
     }
