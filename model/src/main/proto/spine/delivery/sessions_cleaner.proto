@@ -26,6 +26,7 @@ option java_generate_equals_and_hash = true;
 // A process of cleaning stale sessions.
 message SessionsCleaner {
     option (entity).kind = PROCESS_MANAGER;
+    option (internal_type) = true;
 
     // The ID of the cleaner.
     SessionsCleanerId id = 1;

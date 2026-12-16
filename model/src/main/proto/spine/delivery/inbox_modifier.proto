@@ -26,6 +26,7 @@ option java_generate_equals_and_hash = true;
 // A process of handling inboxes modification commands.
 message InboxModifier {
     option (entity).kind = PROCESS_MANAGER;
+    option (internal_type) = true;
 
     // The ID of the modifier.
     InboxModifierId id = 1;

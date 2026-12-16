@@ -31,6 +31,7 @@ import "spine/server/delivery/delivery.proto";
 // A holder of an inbox message.
 message InboxMessageHolder {
     option (entity).kind = PROJECTION;
+    option (internal_type) = true;
 
     spine.server.delivery.InboxMessageId id = 1;
 

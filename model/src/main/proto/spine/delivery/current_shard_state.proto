@@ -30,6 +30,7 @@ import "spine/server/delivery/delivery.proto";
 // Projection that holds current shard state.
 message CurrentShardState {
     option (entity).kind = PROJECTION;
+    option (internal_type) = true;
 
     // The index of the shard this registry is guarding.
     spine.server.delivery.ShardIndex id = 1;
