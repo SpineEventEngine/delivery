@@ -69,10 +69,12 @@ internal class InboxServiceSpec : WithApp() {
             .setPageSize(10)
             .build()
 
-        syncInboxService().writeOne(request)
+        val service = syncInboxService()
 
-        syncInboxService().findOne(message.id).message shouldBe message
-        syncInboxService().findManyInShard(page).messageList shouldBe listOf(message)
-        syncInboxService().newestMessageToDeliver(message.shardIndex()).message shouldBe message
+        service.writeOne(request)
+
+        service.findOne(message.id).message shouldBe message
+        service.findManyInShard(page).messageList shouldBe listOf(message)
+        service.newestMessageToDeliver(message.shardIndex()).message shouldBe message
     }
 }
