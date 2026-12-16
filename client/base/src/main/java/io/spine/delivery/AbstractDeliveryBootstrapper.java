@@ -69,7 +69,7 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
      *
      * <p>The Delivery Server stores the inbox messages and the shard sessions. It does not store
      * the state of the catch-up processes, so the {@code CatchUpStorage} is created by the given
-     * {@code storageFactory}, unless it is set in the returned builder.
+     * {@code storageFactory}, unless a {@code CatchUpStorage} is set in the returned builder.
      *
      * @param nodeId
      *         the identifier of the server node on which the built {@code Delivery} runs
