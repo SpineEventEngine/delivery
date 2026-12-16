@@ -20,7 +20,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.spine.base.Time.currentTime
 import io.spine.delivery.ReadMessagesSinceTime
-import io.spine.delivery.command.WriteMessage
+import io.spine.delivery.command.writeMessage
 import io.spine.delivery.given.TestInboxMessages.toDeliver
 import io.spine.delivery.readMessagesSinceTime
 import io.spine.delivery.server.WithApp
@@ -62,9 +62,7 @@ internal class InboxServiceSpec : WithApp() {
             .toBuilder()
             .clearContext()
             .buildPartial()
-        val request = WriteMessage.newBuilder()
-            .setMessage(message)
-            .buildPartial()
+        val request = writeMessage { this.message = message }
         val page = readMessagesSinceTime {
             shard = message.shardIndex()
             pageSize = 10
