@@ -28,7 +28,7 @@ import io.spine.server.delivery.PickUpOutcomeMixin
 import io.spine.server.delivery.ShardIndex
 import io.spine.server.delivery.ShardSessionRecord
 import io.spine.server.delivery.ShardedWorkRegistry
-import io.spine.server.delivery.WorkerId
+import io.spine.server.delivery.workerId
 import io.spine.server.nodeId
 import io.spine.server.storage.RecordSpec
 import io.spine.server.storage.RecordStorage
@@ -83,10 +83,10 @@ private class BusyRegistry : ShardedWorkRegistry {
      */
     val askedBy = mutableListOf<NodeId>()
 
-    private val holder = WorkerId.newBuilder()
-        .setNodeId(nodeId { value = newUuid() })
-        .setValue("another-worker")
-        .build()
+    private val holder = workerId {
+        nodeId = nodeId { value = newUuid() }
+        value = "another-worker"
+    }
 
     override fun pickUp(index: ShardIndex, node: NodeId): PickUpOutcome {
         askedBy.add(node)

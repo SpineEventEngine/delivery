@@ -22,6 +22,7 @@ import io.spine.base.Time.currentTime
 import io.spine.delivery.ReadMessagesSinceTime
 import io.spine.delivery.command.WriteMessage
 import io.spine.delivery.given.TestInboxMessages.toDeliver
+import io.spine.delivery.readMessagesSinceTime
 import io.spine.delivery.server.WithApp
 import io.spine.server.delivery.DeliveryStrategy.newIndex
 import org.junit.jupiter.api.DisplayName
@@ -64,10 +65,10 @@ internal class InboxServiceSpec : WithApp() {
         val request = WriteMessage.newBuilder()
             .setMessage(message)
             .buildPartial()
-        val page = ReadMessagesSinceTime.newBuilder()
-            .setShard(message.shardIndex())
-            .setPageSize(10)
-            .build()
+        val page = readMessagesSinceTime {
+            shard = message.shardIndex()
+            pageSize = 10
+        }
 
         val service = syncInboxService()
 
