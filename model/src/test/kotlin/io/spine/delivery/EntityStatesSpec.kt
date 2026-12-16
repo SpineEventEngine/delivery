@@ -15,7 +15,6 @@
 package io.spine.delivery
 
 import com.google.protobuf.Message
-import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.spine.type.isInternal
 import org.junit.jupiter.api.DisplayName
@@ -35,9 +34,7 @@ internal class EntityStatesSpec {
     @ParameterizedTest
     @MethodSource("entityStates")
     fun `be internal`(state: Class<out Message>) {
-        withClue(state.simpleName) {
-            state.isInternal() shouldBe true
-        }
+        state.isInternal() shouldBe true
     }
 
     private companion object {

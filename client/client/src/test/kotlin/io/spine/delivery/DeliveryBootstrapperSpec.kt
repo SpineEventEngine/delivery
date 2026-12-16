@@ -17,7 +17,6 @@ package io.spine.delivery
 import com.google.protobuf.Duration
 import com.google.protobuf.Message
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.spine.base.Identifier.newUuid
 import io.spine.base.Time.currentTime
 import io.spine.server.ContextSpec
@@ -70,7 +69,6 @@ internal class DeliveryBootstrapperSpec {
 
         bootstrapper.init(node, factory).build()
 
-        factory.storedTypes.shouldNotBeEmpty()
         factory.storedTypes.toSet() shouldContainExactly setOf(CatchUp::class.java)
     }
 }
