@@ -89,8 +89,8 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
                 memoize(() -> newSessionRegistryClient(channel))
         );
         // Serves only the catch-ups, and only if the application does not set their storage.
-        var defaultStorage = InMemoryStorageFactory.newInstance();
-        return Delivery.newBuilder(nodeId, defaultStorage)
+        var storageFactory = InMemoryStorageFactory.newInstance();
+        return Delivery.newBuilder(nodeId, storageFactory)
                 .setInboxStorage(inboxStorage)
                 .setWorkRegistry(workRegistry);
     }
