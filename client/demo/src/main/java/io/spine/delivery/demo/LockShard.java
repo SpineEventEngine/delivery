@@ -14,7 +14,6 @@
 
 package io.spine.delivery.demo;
 
-import io.spine.server.ServerEnvironment;
 import io.spine.server.delivery.DeliveryStrategy;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.WorkerId;
@@ -38,8 +37,7 @@ public final class LockShard extends ContextAwareServlet {
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) {
         logger().atInfo().log(() -> "Picking up a shard!");
         var worker = WorkerId.newBuilder()
-                .setNodeId(ServerEnvironment.instance()
-                                   .nodeId())
+                .setNodeId(nodeId)
                 .setValue(NAME)
                 .build();
         var shard = DeliveryStrategy.newIndex(1, 2);

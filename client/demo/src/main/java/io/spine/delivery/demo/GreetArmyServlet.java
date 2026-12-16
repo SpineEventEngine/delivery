@@ -16,7 +16,6 @@ package io.spine.delivery.demo;
 
 import com.google.common.net.MediaType;
 import io.spine.client.Subscription;
-import io.spine.type.Json;
 import io.spine.delivery.demo.command.GreetAnArmy;
 import io.spine.delivery.demo.event.SaidHello;
 
@@ -77,7 +76,7 @@ public final class GreetArmyServlet extends ContextAwareServlet {
                     logger().atTrace().log(() -> format("Server was not able to `%s`: %s",
                             msg.getClass(), error));
                     throw newIllegalStateException(
-                            "Something went terribly wrong: %s.", Json.toCompactJson(error)
+                            "Something went terribly wrong: %s.", error
                     );
                 })
                 .postAndForget();

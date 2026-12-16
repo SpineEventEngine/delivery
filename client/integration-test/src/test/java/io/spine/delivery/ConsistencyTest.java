@@ -18,7 +18,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.protobuf.util.Timestamps;
 import io.spine.delivery.client.DeliveryClient;
 import io.spine.test.delivery.Something;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -162,15 +162,15 @@ public class ConsistencyTest extends DistributedTest {
 
         var olderMessage = toDeliver(
                 Timestamps.fromSeconds(100000L),
-                TypeUrl.from(Something.getDescriptor())
+                TypeName.from(Something.getDescriptor())
         );
         var newerMessage = toDeliver(
                 Timestamps.fromSeconds(100001L),
-                TypeUrl.from(Something.getDescriptor())
+                TypeName.from(Something.getDescriptor())
         );
         var newestMessage = toDeliver(
                 Timestamps.fromSeconds(100002L),
-                TypeUrl.from(Something.getDescriptor())
+                TypeName.from(Something.getDescriptor())
         );
         client1.writeMessages(
                 olderMessage.shardIndex(),

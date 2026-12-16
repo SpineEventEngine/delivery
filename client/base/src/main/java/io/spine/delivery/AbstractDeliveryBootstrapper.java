@@ -21,11 +21,14 @@ import io.spine.delivery.client.RequestExecutionStrategy;
 import io.spine.delivery.client.SessionRegistryClient;
 import io.spine.delivery.client.WorkRegistry;
 import io.spine.delivery.client.strategy.Propagate;
+import io.spine.server.NodeId;
 import io.spine.server.delivery.Delivery;
 import io.spine.server.delivery.DeliveryBuilder;
 import io.spine.server.delivery.InboxStorage;
 import io.spine.server.delivery.ShardedWorkRegistry;
+import io.spine.server.storage.StorageFactory;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -63,8 +66,19 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
 
     /**
      * Initializes the underlying {@code DeliveryBuilder} using this bootstrapper configurations.
+     *
+     * <p>The Delivery Server stores the inbox messages and the shard sessions. It does not store
+     * the state of the catch-up processes, so the {@code CatchUpStorage} is created by the given
+     * {@code storageFactory}, unless it is set in the returned builder.
+     *
+     * @param nodeId
+     *         the identifier of the server node on which the built {@code Delivery} runs
+     * @param storageFactory
+     *         the factory of the {@code CatchUpStorage},
+     *         or {@code null} to keep the state of the catch-up processes in memory
      */
-    public final DeliveryBuilder init() {
+    public final DeliveryBuilder init(NodeId nodeId, @Nullable StorageFactory storageFactory) {
+        checkNotNull(nodeId);
         checkNotNull(channel, "The gRPC channel must not be `null`.");
         InboxStorage inboxStorage = new RemoteInboxStorage(
                 memoize(() -> newInboxClient(channel))
@@ -72,7 +86,7 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
         ShardedWorkRegistry workRegistry = new WorkRegistry(
                 memoize(() -> newSessionRegistryClient(channel))
         );
-        return Delivery.newBuilder()
+        return Delivery.newBuilder(nodeId, storageFactory)
                 .setInboxStorage(inboxStorage)
                 .setWorkRegistry(workRegistry);
     }

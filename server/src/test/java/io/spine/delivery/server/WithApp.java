@@ -25,7 +25,7 @@ import io.spine.delivery.admin.grpc.AdminServiceGrpc.AdminServiceBlockingStub;
 import io.spine.delivery.admin.grpc.AdminServiceGrpc.AdminServiceStub;
 import io.spine.delivery.server.event.TestEvent;
 import io.spine.type.KnownTypes;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +78,7 @@ public abstract class WithApp {
      */
     @BeforeAll
     static void warmUpTypeRegistry() {
-        var testEventType = TypeUrl.of(TestEvent.getDefaultInstance());
+        var testEventType = TypeName.of(TestEvent.getDefaultInstance());
         checkState(KnownTypes.instance().contains(testEventType),
                    "Expected `%s` to be a known type before the tests run.",
                    testEventType.value());

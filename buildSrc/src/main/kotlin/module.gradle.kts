@@ -354,7 +354,6 @@ fun Module.forceConfigurations() {
                     Time.javaExtensions,
                     Logging.lib,
                     Logging.libJvm,
-                    Logging.middleware,
                     Logging.grpcContext,
                     BaseTypes.lib,
                     Change.lib,

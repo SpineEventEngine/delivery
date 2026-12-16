@@ -18,6 +18,8 @@ import com.google.protobuf.Timestamp;
 import io.spine.base.Identifier;
 import io.spine.base.Time;
 import io.spine.client.EntityId;
+import io.spine.core.BoundedContextName;
+import io.spine.core.BoundedContextNames;
 import io.spine.core.Command;
 import io.spine.server.delivery.DeliveryStrategy;
 import io.spine.server.delivery.InboxId;
@@ -31,7 +33,7 @@ import io.spine.server.delivery.ShardIndex;
 import io.spine.test.delivery.DoSmth;
 import io.spine.test.delivery.Something;
 import io.spine.testing.client.TestActorRequestFactory;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 
 import static io.spine.server.delivery.InboxMessageStatus.DELIVERED;
 import static io.spine.server.delivery.InboxMessageStatus.TO_CATCH_UP;
@@ -44,6 +46,12 @@ public final class TestInboxMessages {
 
     private static final TestActorRequestFactory factory =
             new TestActorRequestFactory(TestInboxMessages.class);
+
+    /**
+     * The name of the Bounded Context of the inboxes to which the messages belong.
+     */
+    private static final BoundedContextName context =
+            BoundedContextNames.newName(TestInboxMessages.class.getSimpleName());
 
     /**
      * Does not allow instantiating this utility class.
@@ -77,10 +85,10 @@ public final class TestInboxMessages {
      * @param targetId
      *         the ID of the target for the generated message
      * @param targetType
-     *         the type URL of the target for the generated message
+     *         the type name of the target for the generated message
      * @return an instance of the generated message
      */
-    public static InboxMessage catchingUp(Object targetId, TypeUrl targetType) {
+    public static InboxMessage catchingUp(Object targetId, TypeName targetType) {
         return newMessage(targetId, targetType, TO_CATCH_UP);
     }
 
@@ -92,13 +100,13 @@ public final class TestInboxMessages {
      * @param targetId
      *         the ID of the target for the generated message
      * @param targetType
-     *         the type URL of the target for the generated message
+     *         the type name of the target for the generated message
      * @param whenReceived
      *         the message receiving time to set
      * @return an instance of the generated message
      */
     public static InboxMessage catchingUp(Object targetId,
-                                          TypeUrl targetType,
+                                          TypeName targetType,
                                           Timestamp whenReceived) {
         return newMessage(targetId, targetType, TO_CATCH_UP)
                 .toBuilder()
@@ -113,10 +121,10 @@ public final class TestInboxMessages {
      * @param targetId
      *         the ID of the target for the generated message
      * @param targetType
-     *         the type URL of the target for the generated message
+     *         the type name of the target for the generated message
      * @return an instance of the generated message
      */
-    public static InboxMessage toDeliver(Object targetId, TypeUrl targetType) {
+    public static InboxMessage toDeliver(Object targetId, TypeName targetType) {
         return newMessage(targetId, targetType, TO_DELIVER);
     }
 
@@ -128,13 +136,13 @@ public final class TestInboxMessages {
      * @param targetId
      *         the ID of the target for the generated message
      * @param targetType
-     *         the type URL of the target for the generated message
+     *         the type name of the target for the generated message
      * @param whenReceived
      *         the message receiving time to set
      * @return an instance of the generated message
      */
     public static InboxMessage toDeliver(Object targetId,
-                                         TypeUrl targetType,
+                                         TypeName targetType,
                                          Timestamp whenReceived) {
         return newMessage(targetId, targetType, TO_DELIVER)
                 .toBuilder()
@@ -154,7 +162,7 @@ public final class TestInboxMessages {
      * @return an instance of the generated message
      */
     public static InboxMessage toDeliver(Timestamp whenReceived, ShardIndex shard) {
-        var message = newMessage(Identifier.newUuid(), TypeUrl.of(Something.class), TO_DELIVER);
+        var message = newMessage(Identifier.newUuid(), TypeName.of(Something.class), TO_DELIVER);
         return message
                 .toBuilder()
                 .setWhenReceived(whenReceived)
@@ -169,10 +177,10 @@ public final class TestInboxMessages {
      * @param targetId
      *         the ID of the target for the generated message
      * @param targetType
-     *         the type URL of the target for the generated message
+     *         the type name of the target for the generated message
      * @return an instance of the generated message
      */
-    public static InboxMessage delivered(Object targetId, TypeUrl targetType) {
+    public static InboxMessage delivered(Object targetId, TypeName targetType) {
         return newMessage(targetId, targetType, DELIVERED);
     }
 
@@ -182,12 +190,14 @@ public final class TestInboxMessages {
      * of the passed-in command and sets the receiving time according to the passed value.
      */
     public static InboxMessage toDeliver(Command source, Timestamp whenReceived) {
-        var inboxId = newInboxId("some-target", TypeUrl.of(Something.class));
+        var inboxId = newInboxId("some-target", TypeName.of(Something.class));
         var message = messageReceivedAt(source, TO_DELIVER, inboxId, whenReceived);
         return message;
     }
 
-    private static InboxMessage newMessage(Object target, TypeUrl type, InboxMessageStatus status) {
+    private static InboxMessage newMessage(Object target,
+                                           TypeName type,
+                                           InboxMessageStatus status) {
         var command = generateCommand(target);
         var inboxId = newInboxId(target, type);
         var message = messageReceivedAt(command, status, inboxId, Time.currentTime());
@@ -211,18 +221,19 @@ public final class TestInboxMessages {
                 .setSignalId(signalId)
                 .setLabel(InboxLabel.HANDLE_COMMAND)
                 .setWhenReceived(whenReceived)
+                .setContext(context)
                 .build();
         return result;
     }
 
-    private static InboxId newInboxId(Object targetId, TypeUrl targetType) {
+    private static InboxId newInboxId(Object targetId, TypeName targetType) {
         return InboxId.newBuilder()
                 .setEntityId(
                         EntityId.newBuilder()
                                 .setId(Identifier.pack(targetId))
                                 .build()
                 )
-                .setTypeUrl(targetType.value())
+                .setTypeName(targetType.value())
                 .build();
     }
 
