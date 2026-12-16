@@ -72,7 +72,9 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
      * {@code storageFactory}, unless a {@code CatchUpStorage} is set in the returned builder.
      *
      * @param nodeId
-     *         the identifier of the server node on which the built {@code Delivery} runs
+     *         the identifier of the server node on which the built {@code Delivery} runs;
+     *         it must be unique among the running nodes, because the Delivery Server lets
+     *         a worker with the same ID pick up a shard that is already held
      * @param storageFactory
      *         the factory of the {@code CatchUpStorage},
      *         or {@code null} to keep the state of the catch-up processes in memory
