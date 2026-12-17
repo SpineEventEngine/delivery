@@ -160,7 +160,7 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
               .log(() -> "Configuring `ServerEnvironment`.");
         var delivery = deliveryBuilder
                 .setStrategy(UniformAcrossAllShards.forNumber(NUMBER_OF_SHARDS))
-                .setCatchUpStorage(storageFactory.createCatchUpStorage(false))
+                .setStorageFactory(storageFactory)
                 .build();
         delivery.subscribe(new AsyncLocalObserver(delivery, observerExecutor));
         return ServerEnvironment.newBuilder()

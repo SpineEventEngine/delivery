@@ -15,8 +15,9 @@
 package io.spine.delivery
 
 import com.google.protobuf.Duration
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.spine.base.Identifier.newUuid
 import io.spine.base.Time.currentTime
 import io.spine.server.NodeId
@@ -28,6 +29,7 @@ import io.spine.server.delivery.ShardSessionRecord
 import io.spine.server.delivery.ShardedWorkRegistry
 import io.spine.server.delivery.workerId
 import io.spine.server.nodeId
+import io.spine.server.storage.memory.InMemoryStorageFactory
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -48,6 +50,7 @@ internal class DeliveryBootstrapperSpec {
     fun `run the delivery on the given node`() {
         val registry = BusyRegistry()
         val delivery = bootstrapper.init(node)
+            .setStorageFactory(InMemoryStorageFactory.newInstance())
             .setWorkRegistry(registry)
             .build()
 
@@ -57,10 +60,12 @@ internal class DeliveryBootstrapperSpec {
     }
 
     @Test
-    fun `leave the storage of catch-ups to the application`() {
+    fun `require the application to provide the storage of catch-ups`() {
         val builder = bootstrapper.init(node)
 
-        builder.hasCatchUpStorage() shouldBe false
+        val failure = shouldThrow<IllegalStateException> { builder.build() }
+
+        failure.message shouldContain "CatchUpStorage"
     }
 }
 

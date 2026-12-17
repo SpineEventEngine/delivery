@@ -13,10 +13,11 @@ CoreJvm, and keep the entity states of Delivery inside their Bounded Context.
 
 | Dependency | `config` | Here |
 |---|---|---|
-| Base | `2.0.0-SNAPSHOT.474` | `2.0.0-SNAPSHOT.476` |
-| Compiler | `2.0.0-SNAPSHOT.102` | `2.0.0-SNAPSHOT.110` |
-| CoreJvm | `2.0.0-SNAPSHOT.980` | `2.0.0-SNAPSHOT.1010` |
-| CoreJvm Compiler | `2.0.0-SNAPSHOT.128` | `2.0.0-SNAPSHOT.130` |
+| Base | `2.0.0-SNAPSHOT.474` | `2.0.0-SNAPSHOT.477` |
+| Compiler | `2.0.0-SNAPSHOT.102` | `2.0.0-SNAPSHOT.111` |
+| CoreJvm | `2.0.0-SNAPSHOT.980` | `2.0.0-SNAPSHOT.1080` |
+| CoreJvm Compiler | `2.0.0-SNAPSHOT.128` | `2.0.0-SNAPSHOT.131` |
+| Validation | `2.0.0-SNAPSHOT.476` | `2.0.0-SNAPSHOT.480` |
 
 ## Adapting to Base and CoreJvm
 
@@ -26,8 +27,9 @@ CoreJvm, and keep the entity states of Delivery inside their Bounded Context.
 - `AbstractDeliveryBootstrapper.init()` takes a `NodeId`. It used to come from the global
   `ServerEnvironment`, which no longer exists.
 - The catch-ups used to go to the storage factory of that environment too. Their storage belongs
-  to the application, so the bootstrapper does not create it: the application sets it with
-  `DeliveryBuilder.setCatchUpStorage()`.
+  to the application, so the bootstrapper does not create it: the application calls
+  `DeliveryBuilder.setStorageFactory()` or `setCatchUpStorage()`. Since CoreJvm `.1070`,
+  `build()` throws an exception if it calls neither.
 - `InboxMessage.context` is required, but Spine 1.x clients do not send it. The server never
   validates the messages it stores, and `InboxServiceSpec` now covers this.
 - The demo builds a `ServerEnvironment` and an `Application` of its own.
