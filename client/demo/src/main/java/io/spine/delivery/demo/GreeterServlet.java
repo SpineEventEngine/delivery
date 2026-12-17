@@ -15,9 +15,7 @@
 package io.spine.delivery.demo;
 
 import com.google.common.base.Strings;
-import com.google.common.collect.ImmutableSet;
 import com.google.common.net.MediaType;
-import io.spine.client.Subscription;
 import io.spine.delivery.demo.command.SayHello;
 import io.spine.delivery.demo.event.SaidHello;
 
@@ -98,8 +96,11 @@ public final class GreeterServlet extends ContextAwareServlet {
         } catch (InterruptedException e) {
             throw newIllegalStateException(e, "Hanged while waiting for a greeting :-(");
         }
-        logger().atDebug().log(() -> "Unsubscribing from updates.");
-        spineClient.subscriptions()
-                   .cancel(subscription);
+        // The subscription is `null` if the server refused it or the command.
+        if (subscription != null) {
+            logger().atDebug().log(() -> "Unsubscribing from updates.");
+            spineClient.subscriptions()
+                       .cancel(subscription);
+        }
     }
 }
