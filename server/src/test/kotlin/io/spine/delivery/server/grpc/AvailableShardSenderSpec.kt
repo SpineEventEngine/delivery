@@ -485,6 +485,27 @@ internal class AvailableShardSenderSpec {
         }
 
         @Test
+        fun `that is slow, with the throttling interval after a notice that waited`() {
+            val interval = Duration.ofMillis(600)
+            write(first)
+            val slow = sender(throttling = interval)
+                .subscribed(NoticeObserver(ready = false))
+            write(second)
+            slow.expectNone()
+            write(second) // Waits for the interval that started with the previous write.
+            slow.becomeReady()
+            listOf(slow.next(), slow.next()).shouldContainExactlyInAnyOrder(first, second)
+            val start = System.nanoTime()
+
+            slow.next() shouldBe second
+
+            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
+            // The notice may reach the test a little later than it is sent.
+            elapsed shouldBeGreaterThanOrEqual interval.toMillis() - 100
+            slow.expectNone()
+        }
+
+        @Test
         fun `that fails, closing its stream and serving the others`() {
             val sender = sender()
             val healthy = sender.following()

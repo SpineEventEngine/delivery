@@ -64,7 +64,8 @@ import kotlin.jvm.optionals.getOrNull
  *
  * While the stream of a subscriber is not ready for more data, the shards to notify about are
  * kept in a set, so however slow the subscriber is, each shard waits only once. A shard that
- * is no longer available leaves the set.
+ * is no longer available leaves the set. The throttling interval starts when a notice is sent
+ * to the subscriber, so a notice that had to wait does not bring the next one closer.
  *
  * A shard whose index is not set, which only a defective client can write, is never sent,
  * because a notice must carry the index of its shard.
@@ -76,8 +77,8 @@ import kotlin.jvm.optionals.getOrNull
  * @param processingTimeout How long a worker may hold a shard before another one may pick
  *   it up. Zero means that there is no limit.
  * @param reminderInterval The time after which a notice is repeated.
- * @param throttlingInterval The shortest time between two notices about the changes of
- *   one shard.
+ * @param throttlingInterval The shortest time between two notices of one shard to
+ *   one subscriber.
  */
 internal class AvailableShardSender(
     private val inbox: InboxStore,
@@ -96,6 +97,11 @@ internal class AvailableShardSender(
      * The time after which a notice is repeated, in nanoseconds.
      */
     private val reminderNanos = reminderInterval.toNanos()
+
+    /**
+     * The shortest time between two notices of one shard to one subscriber, in nanoseconds.
+     */
+    private val throttlingNanos = throttlingInterval.toNanos()
 
     init {
         require(reminderNanos > 0) {
@@ -315,9 +321,15 @@ internal class AvailableShardSender(
     ) {
 
         /**
-         * The shards to notify about once the stream is ready for more data.
+         * The shards to notify about once the stream is ready for more data, and
+         * the throttling interval of the shard has passed.
          */
         private val waiting = LinkedHashSet<ShardIndex>()
+
+        /**
+         * When the last notice of each shard was sent, by [System.nanoTime].
+         */
+        private val sentAt = HashMap<ShardIndex, Long>()
 
         /**
          * Whether sending to the subscriber has failed, after which nothing is sent to it.
@@ -325,8 +337,8 @@ internal class AvailableShardSender(
         private var failed = false
 
         /**
-         * Notifies the subscriber that the shard is available, at once or when the stream
-         * becomes ready.
+         * Notifies the subscriber that the shard is available, at once or as soon as
+         * the stream and the throttling allow.
          */
         fun offer(shard: ShardIndex) {
             waiting.add(shard)
@@ -344,14 +356,34 @@ internal class AvailableShardSender(
          * Sends the waiting notices while the stream is ready.
          *
          * When the stream becomes ready again, gRPC calls the handler set by [subscribe],
-         * which sends the rest.
+         * which sends the rest. The notices that are too early are sent when the first of
+         * their throttling intervals ends, or later.
          */
         fun sendWaiting() {
-            while (!failed && waiting.isNotEmpty() && observer.isReady) {
-                val shard = waiting.first()
-                waiting.remove(shard)
-                send(shard)
+            var nextDelay: Long? = null
+            for (shard in waiting.toList()) {
+                if (failed || !observer.isReady) {
+                    return
+                }
+                val delay = throttlingDelay(shard)
+                if (delay > 0) {
+                    nextDelay = minOf(delay, nextDelay ?: delay)
+                } else {
+                    waiting.remove(shard)
+                    send(shard)
+                }
             }
+            nextDelay?.let { feed.schedule(it, ::sendWaiting) }
+        }
+
+        /**
+         * Returns the time in nanoseconds until the next notice of the shard may be sent.
+         *
+         * The time is not positive if the notice may be sent now.
+         */
+        private fun throttlingDelay(shard: ShardIndex): Long {
+            val last = sentAt[shard] ?: return 0
+            return last + throttlingNanos - System.nanoTime()
         }
 
         /**
@@ -361,6 +393,7 @@ internal class AvailableShardSender(
         private fun send(shard: ShardIndex) {
             try {
                 observer.onNext(noticeOf(shard))
+                sentAt[shard] = System.nanoTime()
             } catch (e: RuntimeException) {
                 failed = true
                 logger.atWarning().withCause(e).log {

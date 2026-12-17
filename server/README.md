@@ -134,8 +134,9 @@ The server sends a notice:
 
  * to a node that connects, for every shard available at that time;
  * to all the nodes, when a shard changes and is available after that. A change is a write or
-   a removal of messages, a pick-up, or a release. Changes of one shard that follow each other
-   within 25 milliseconds result in one notice. This interval cannot be changed;
+   a removal of messages, a pick-up, or a release. A node receives the notices of one shard at
+   least 25 milliseconds apart, so the changes made in the meantime result in one notice. This
+   interval cannot be changed;
  * to all the nodes, again and again while the shard stays available. The interval is read from
    the `WORK_REMINDER_SECONDS` env variable, as a whole number of seconds. By default, it is `10`.
    A value that is not a positive whole number stops the server at startup;

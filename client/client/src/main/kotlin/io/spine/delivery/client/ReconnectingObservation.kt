@@ -15,7 +15,6 @@
 package io.spine.delivery.client
 
 import com.google.protobuf.Empty
-import io.grpc.ConnectivityState
 import io.grpc.Context
 import io.grpc.ManagedChannel
 import io.grpc.Status
@@ -41,7 +40,8 @@ import java.util.function.Consumer
  *
  * The observation ends by itself in two cases: if the server does not provide the service,
  * and if the channel is shut down. Opening the stream again would not help in either of them.
- * A channel that is shut down waits for its open calls, so the stream is closed at once.
+ * A channel that is shut down waits for its open calls, so the observation closes the stream
+ * within [CHANNEL_CHECK_INTERVAL].
  *
  * @param channel The channel to the Delivery server.
  * @param onAvailable The listener of the available shards.
@@ -75,31 +75,40 @@ internal class ReconnectingObservation(
 
     /**
      * Starts the observation.
+     *
+     * If the channel refuses to make the call, closes the observation, and throws what
+     * the channel has thrown.
      */
     fun open() {
+        try {
+            openStream()
+        } catch (e: RuntimeException) {
+            close()
+            throw e
+        }
         closeWithChannel()
-        openStream()
     }
 
     /**
-     * Closes the observation when the channel is shut down.
+     * Closes the observation if the channel is shut down. Otherwise, checks it again after
+     * [CHANNEL_CHECK_INTERVAL], until the observation is closed.
      *
-     * The channel reports only the next change of its state, so the method passes itself
-     * to the channel again after each change, until the observation is closed.
+     * The channel could report the changes of its state instead. But not every channel supports
+     * that, and the channel would keep a closed observation until its state changes.
      */
     private fun closeWithChannel() {
         if (context.isCancelled) {
             return
         }
-        val state = channel.getState(false)
-        if (state == ConnectivityState.SHUTDOWN) {
+        if (channel.isShutdown) {
             logger.atInfo().log {
                 "The channel is shut down. The available shards are no longer observed."
             }
             close()
             return
         }
-        channel.notifyWhenStateChanged(state, ::closeWithChannel)
+        delayedExecutor(CHANNEL_CHECK_INTERVAL.toMillis(), MILLISECONDS)
+            .execute(::closeWithChannel)
     }
 
     private fun openStream() {
@@ -200,6 +209,13 @@ internal class ReconnectingObservation(
         }
     }
 }
+
+/**
+ * The time between two checks of whether the channel is shut down.
+ *
+ * Short enough for an application that shuts down its channel and waits for it.
+ */
+private val CHANNEL_CHECK_INTERVAL: Duration = Duration.ofSeconds(1)
 
 /**
  * The delay before the first attempt to open the stream again.

@@ -213,9 +213,9 @@ public final class DeliveryClient
      *
      * <p>When the connection is lost, the client connects again, waiting longer after each
      * failed attempt, up to 30 seconds. The {@link RequestExecutionStrategy} does not apply to
-     * this method. The observation ends when it is closed, when this client is closed, or when
-     * the channel is shut down. It also ends, with an error in the log, if the server is
-     * of a version that does not provide the available shards.
+     * this method. The observation ends when it is closed, when this client is closed, or within
+     * a second after the channel is shut down. It also ends, with an error in the log, if the
+     * server is of a version that does not provide the available shards.
      *
      * <p>A client that creates its channel detects a connection that was lost silently. A caller
      * that supplies the channel should configure

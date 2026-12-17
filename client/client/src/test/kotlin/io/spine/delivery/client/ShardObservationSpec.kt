@@ -15,9 +15,12 @@
 package io.spine.delivery.client
 
 import com.google.protobuf.Empty
+import io.grpc.CallOptions
+import io.grpc.ClientCall
 import io.grpc.HandlerRegistry
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
+import io.grpc.MethodDescriptor
 import io.grpc.Server
 import io.grpc.ServerMethodDefinition
 import io.grpc.Status
@@ -35,6 +38,7 @@ import io.spine.server.delivery.ShardIndex
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
@@ -193,7 +197,7 @@ internal class ShardObservationSpec {
 
     @Test
     fun `until its channel is shut down, letting the channel terminate`() {
-        val channel = channelToServer()
+        val channel = BasicChannel(channelToServer())
         DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
         val stream = service.nextStream()
 
@@ -217,6 +221,29 @@ internal class ShardObservationSpec {
         channel.shutdownNow()
 
         closed.await(10, SECONDS) shouldBe true
+    }
+
+    @Test
+    fun `closing the observation if the channel refuses the call`() {
+        val channel = object : BasicChannel(channelToServer()) {
+            override fun <Q : Any, R : Any> newCall(
+                method: MethodDescriptor<Q, R>,
+                options: CallOptions
+            ): ClientCall<Q, R> = error("The channel refuses the call, as the test requires.")
+        }
+        val closed = CountDownLatch(1)
+        val observation = ReconnectingObservation(
+            channel = channel,
+            onAvailable = { passed.add(it) },
+            onClosed = { closed.countDown() }
+        )
+        try {
+            shouldThrow<IllegalStateException> { observation.open() }
+
+            closed.count shouldBe 0
+        } finally {
+            channel.shutdownNow()
+        }
     }
 
     @Test
@@ -300,6 +327,32 @@ private class Stream(
     fun awaitCancelled() {
         cancelled.await(10, SECONDS) shouldBe true
     }
+}
+
+/**
+ * A channel that supports only the operations that every channel must support.
+ *
+ * In particular, it does not tell the state of its connection.
+ */
+private open class BasicChannel(private val delegate: ManagedChannel) : ManagedChannel() {
+
+    override fun <Q : Any, R : Any> newCall(
+        method: MethodDescriptor<Q, R>,
+        options: CallOptions
+    ): ClientCall<Q, R> = delegate.newCall(method, options)
+
+    override fun authority(): String = delegate.authority()
+
+    override fun shutdown(): ManagedChannel = apply { delegate.shutdown() }
+
+    override fun shutdownNow(): ManagedChannel = apply { delegate.shutdownNow() }
+
+    override fun isShutdown(): Boolean = delegate.isShutdown
+
+    override fun isTerminated(): Boolean = delegate.isTerminated
+
+    override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
+        delegate.awaitTermination(timeout, unit)
 }
 
 /**
