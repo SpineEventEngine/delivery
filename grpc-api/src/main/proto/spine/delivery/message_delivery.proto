@@ -90,7 +90,8 @@ service ShardObservingService {
     // for each shard available at that time.
     //
     // A shard whose session has exceeded the processing timeout of the server, if one
-    // is configured, is free too, because `PickShard` gives it to another worker.
+    // is configured, is free too, because `PickShard` gives it to another worker. The server
+    // reports such a shard at the moment when its session exceeds the timeout.
     //
     // A notice identifies a shard the worker can try to pick up. By the time
     // the worker calls `PickShard`, the shard may already be busy or empty.

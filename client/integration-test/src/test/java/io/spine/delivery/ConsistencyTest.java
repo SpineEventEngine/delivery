@@ -17,6 +17,7 @@ package io.spine.delivery;
 import com.google.common.collect.ImmutableList;
 import com.google.protobuf.util.Timestamps;
 import io.spine.delivery.client.DeliveryClient;
+import io.spine.server.delivery.DeliveryStrategy;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.test.delivery.Something;
 import io.spine.type.TypeName;
@@ -30,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static com.google.common.truth.Truth.assertThat;
+import static io.spine.base.Time.currentTime;
 import static io.spine.delivery.TestEnv.ANOTHER_WORKER;
 import static io.spine.delivery.TestEnv.SHARD;
 import static io.spine.delivery.TestEnv.WORKER;
@@ -131,20 +133,28 @@ public class ConsistencyTest extends DistributedTest {
     }
 
     @ParameterizedTest
-    @MethodSource("clients")
+    @MethodSource("clientsOfDifferentServers")
     @DisplayName("tell the observers of one node about the shards that change through another")
     void observeAvailableShards(Supplier<DeliveryClient> first,
                                 Supplier<DeliveryClient> second) throws InterruptedException {
         var client1 = first.get();
         var client2 = second.get();
         var observed = new LinkedBlockingQueue<ShardIndex>();
+        // The notice of the first shard shows that the observer is connected.
+        client1.writeMessage(toDeliver(currentTime(), SHARD));
         client1.observeAvailableShards(observed::add);
-        var message = newMessage();
-
-        client2.writeMessage(message);
-
         assertThat(observed.poll(30, TimeUnit.SECONDS))
-                .isEqualTo(message.shardIndex());
+                .isEqualTo(SHARD);
+        var another = DeliveryStrategy.newIndex(0, 2);
+
+        client2.writeMessage(toDeliver(currentTime(), another));
+
+        var next = SHARD;
+        while (SHARD.equals(next)) { // The notice may be repeated in the meantime.
+            next = observed.poll(30, TimeUnit.SECONDS);
+        }
+        assertThat(next)
+                .isEqualTo(another);
     }
 
     @ParameterizedTest

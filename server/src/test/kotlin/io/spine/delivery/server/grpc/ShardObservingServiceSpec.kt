@@ -15,6 +15,7 @@
 package io.spine.delivery.server.grpc
 
 import com.google.protobuf.Empty
+import com.google.protobuf.util.Durations
 import io.grpc.stub.ClientCallStreamObserver
 import io.grpc.stub.ClientResponseObserver
 import io.kotest.matchers.longs.shouldBeLessThan
@@ -22,13 +23,16 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.spine.delivery.ShardObservingServiceGrpc
 import io.spine.delivery.ShardedWorkAvailable
-import io.spine.delivery.command.PickUpShard
-import io.spine.delivery.command.ReleaseShard
 import io.spine.delivery.command.WriteMessage
+import io.spine.delivery.command.pickUpShard
+import io.spine.delivery.command.releaseShard
 import io.spine.delivery.server.WithApp
+import io.spine.delivery.server.given.NoticeObserver
 import io.spine.delivery.storage.given.message
 import io.spine.delivery.storage.given.session
 import io.spine.delivery.storage.given.shard
+import io.spine.delivery.storage.memory.InMemoryInboxStore
+import io.spine.delivery.storage.memory.InMemoryShardSessionStore
 import io.spine.server.delivery.ShardIndex
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -67,13 +71,19 @@ internal class ShardObservingServiceSpec : WithApp() {
         node.next() shouldBe shard
 
         syncShardService().pickShard(
-            PickUpShard.newBuilder().setShard(shard).setWorker(worker).build()
+            pickUpShard {
+                shard = this@ShardObservingServiceSpec.shard
+                worker = this@ShardObservingServiceSpec.worker
+            }
         )
         writeMessage()
         node.poll(Duration.ofMillis(200)).shouldBeNull()
 
         syncShardService().releaseSession(
-            ReleaseShard.newBuilder().setShard(shard).setWorker(worker).build()
+            releaseShard {
+                shard = this@ShardObservingServiceSpec.shard
+                worker = this@ShardObservingServiceSpec.worker
+            }
         )
         node.next() shouldBe shard
     }
@@ -90,6 +100,24 @@ internal class ShardObservingServiceSpec : WithApp() {
         node.completed.get(1, SECONDS)
         // The server would wait for an open stream for five seconds.
         Duration.ofNanos(System.nanoTime() - start).toMillis() shouldBeLessThan 3_000
+    }
+
+    @Test
+    fun `repeat the notice with the given interval`() {
+        val inbox = InMemoryInboxStore()
+        inbox.write(listOf(message(shard)))
+        val service = ShardObservingService(
+            inbox = inbox,
+            sessions = InMemoryShardSessionStore(),
+            processingTimeout = Durations.ZERO,
+            reminderInterval = Duration.ofMillis(300)
+        )
+        service.use {
+            val observer = NoticeObserver()
+            it.observeAll(Empty.getDefaultInstance(), observer)
+
+            repeat(3) { observer.next() shouldBe shard }
+        }
     }
 
     /**

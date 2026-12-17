@@ -22,6 +22,7 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.fail
 
 /**
@@ -44,6 +45,11 @@ internal class NoticeObserver(
      * Opens when the server completes the stream, or closes it with an error.
      */
     private val closed = CountDownLatch(1)
+
+    /**
+     * How many times the server closed the stream, which must be one at most.
+     */
+    val closures = AtomicInteger()
 
     @Volatile
     private var ready = ready
@@ -74,10 +80,10 @@ internal class NoticeObserver(
     override fun onCompleted() = close()
 
     /**
-     * Records that the stream is closed, which must happen once.
+     * Records that the stream is closed.
      */
     private fun close() {
-        check(closed.count > 0) { "The stream is closed twice." }
+        closures.incrementAndGet()
         closed.countDown()
     }
 

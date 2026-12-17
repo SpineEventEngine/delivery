@@ -55,8 +55,12 @@ public class ShardObservingService(
     /**
      * Sends the notices to the nodes.
      */
-    private val sender =
-        AvailableShardSender(inbox, sessions, processingTimeout, reminderInterval)
+    private val sender = AvailableShardSender(
+        inbox = inbox,
+        sessions = sessions,
+        processingTimeout = processingTimeout,
+        reminderInterval = reminderInterval
+    )
 
     override fun observeAll(request: Empty, observer: StreamObserver<ShardedWorkAvailable>) {
         sender.subscribe(toServerCall(observer))

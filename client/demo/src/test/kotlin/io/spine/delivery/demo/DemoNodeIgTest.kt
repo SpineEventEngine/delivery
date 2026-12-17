@@ -21,7 +21,7 @@ import io.spine.base.Identifier.newUuid
 import io.spine.client.Client
 import io.spine.delivery.DeliveryBootstrapper
 import io.spine.delivery.client.DeliveryClient
-import io.spine.delivery.demo.command.SayHello
+import io.spine.delivery.demo.command.sayHello
 import io.spine.delivery.demo.event.SaidHello
 import io.spine.delivery.given.DeliveryImage
 import io.spine.delivery.given.RequiresDeliveryImage
@@ -51,7 +51,7 @@ import org.testcontainers.containers.GenericContainer
 @Tag("integration")
 @RequiresDeliveryImage
 @DisplayName("A node of the demo application should")
-internal class DemoNodeSpec {
+internal class DemoNodeIgTest {
 
     private val deliveryServer = GenericContainer(DeliveryImage.dockerImageName())
         .withExposedPorts(8484)
@@ -160,7 +160,7 @@ private class Node(private val channel: ManagedChannel) : AutoCloseable {
 
     fun sayHelloTo(person: String) {
         client.asGuest()
-            .command(SayHello.newBuilder().setName(person).build())
+            .command(sayHello { name = person })
             .postAndForget()
     }
 

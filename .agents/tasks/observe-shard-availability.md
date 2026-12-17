@@ -95,8 +95,8 @@ If a delivery run fails before it saves its results, the messages stay `TO_DELIV
 makes the shard available, so the server announces it at once, and a node runs it again. Today such
 a shard waits for the next write. A message that always fails this way is therefore retried
 continuously. The contract requires this and SpineTS does the same, as the server cannot tell
-a failed run from a late message. I will document it; applications can slow down the retries
-in their listener or `DeliveryMonitor`.
+a failed run from a late message. Applications can slow down the retries in their listener or
+`DeliveryMonitor`, as the documentation of the server and the client tells.
 
 ## Tests
 

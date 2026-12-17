@@ -21,6 +21,7 @@ import io.grpc.stub.ServerCallStreamObserver
 import io.spine.base.Time.currentTime
 import io.spine.delivery.ShardedWorkAvailable
 import io.spine.delivery.server.DeliveryShardRegistry
+import io.spine.delivery.shardedWorkAvailable
 import io.spine.delivery.storage.InboxStore
 import io.spine.delivery.storage.ShardSessionStore
 import io.spine.delivery.storage.tag
@@ -96,6 +97,12 @@ internal class AvailableShardSender(
      */
     private val reminderNanos = reminderInterval.toNanos()
 
+    init {
+        require(reminderNanos > 0) {
+            "The interval of the reminders must be positive, but was `$reminderInterval`."
+        }
+    }
+
     /**
      * The subscribers whose streams are open.
      *
@@ -121,14 +128,13 @@ internal class AvailableShardSender(
      *
      * Declared after all the other properties, as the feed may ask about the subscribers at once.
      */
-    private val feed =
-        ShardChangeFeed(THREAD_NAME, inbox, sessions, throttlingInterval, Reader())
-
-    init {
-        require(reminderNanos > 0) {
-            "The interval of the reminders must be positive, but was `$reminderInterval`."
-        }
-    }
+    private val feed = ShardChangeFeed(
+        threadName = THREAD_NAME,
+        inbox = inbox,
+        sessions = sessions,
+        interval = throttlingInterval,
+        reader = Reader()
+    )
 
     /**
      * Adds a subscriber, and arranges for sending it the notices for the shards that are
@@ -160,9 +166,11 @@ internal class AvailableShardSender(
             return
         }
         feed.read("the available shards for a new subscriber") {
-            if (subscriber in subscribers) {
+            val present = subscriber in subscribers
+            if (present) {
                 notifyOfAvailable(inbox.shardsToDeliver(), listOf(subscriber))
             }
+            present
         }
     }
 
@@ -207,6 +215,9 @@ internal class AvailableShardSender(
      * Finds out which of the shards are available, notifies the given subscribers of them,
      * and schedules the next checks.
      *
+     * If the session of a shard has expired since the last check, notifies all the subscribers
+     * of the shard, because the check scheduled for that moment does not run after this one.
+     *
      * @param pending The shards that have messages to deliver.
      * @param receivers The subscribers to notify.
      */
@@ -222,7 +233,8 @@ internal class AvailableShardSender(
             }
             val wait = registry.timeUntilFree(records[shard]?.record, now).getOrNull()
             if (wait == Durations.ZERO) {
-                receivers.forEach { it.offer(shard) }
+                val justExpired = rechecks[shard]?.isReminder == false
+                (if (justExpired) subscribers else receivers).forEach { it.offer(shard) }
                 scheduleReminder(shard)
             } else {
                 withdraw(shard)
@@ -276,7 +288,14 @@ internal class AvailableShardSender(
         override val interested: Boolean
             get() = subscribers.isNotEmpty()
 
+        /**
+         * Does nothing if the last subscriber has left since the change. The next one
+         * starts with all the available shards.
+         */
         override fun readChanged(shards: List<ShardIndex>) {
+            if (!interested) {
+                return
+            }
             val pending = inbox.shardsToDeliver(shards)
             notifyOfAvailable(pending, subscribers)
             shards.filterNot { it in pending }
@@ -417,7 +436,5 @@ private val UNSET_INDEX: ShardIndex = ShardIndex.getDefaultInstance()
 /**
  * Returns the notice that the shard is available.
  */
-private fun noticeOf(shard: ShardIndex): ShardedWorkAvailable =
-    ShardedWorkAvailable.newBuilder()
-        .setShard(shard)
-        .build()
+private fun noticeOf(index: ShardIndex): ShardedWorkAvailable =
+    shardedWorkAvailable { shard = index }

@@ -29,6 +29,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.spine.delivery.ShardObservingServiceGrpc
 import io.spine.delivery.ShardedWorkAvailable
+import io.spine.delivery.shardedWorkAvailable
 import io.spine.server.delivery.DeliveryStrategy.newIndex
 import io.spine.server.delivery.ShardIndex
 import java.util.concurrent.CountDownLatch
@@ -192,13 +193,17 @@ internal class ShardObservationSpec {
     @Test
     fun `until its channel is shut down`() {
         val channel = channelToServer()
-        DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
-        val stream = service.nextStream()
+        val closed = CountDownLatch(1)
+        ReconnectingObservation(
+            channel = channel,
+            onAvailable = { passed.add(it) },
+            onClosed = { closed.countDown() }
+        ).open()
+        service.nextStream()
 
         channel.shutdownNow()
 
-        stream.awaitCancelled()
-        service.expectNoStream()
+        closed.await(10, SECONDS) shouldBe true
     }
 
     @Test
@@ -262,7 +267,7 @@ private class Stream(
     }
 
     fun send(shard: ShardIndex) {
-        observer.onNext(ShardedWorkAvailable.newBuilder().setShard(shard).build())
+        observer.onNext(shardedWorkAvailable { this.shard = shard })
     }
 
     fun awaitCancelled() {

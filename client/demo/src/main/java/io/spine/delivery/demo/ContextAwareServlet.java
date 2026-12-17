@@ -158,8 +158,8 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
      * Delivers the messages of every shard that nobody has picked up, whichever node wrote
      * them, for as long as the application runs.
      *
-     * <p>Must be called when the server is started: the messages that wait already are delivered
-     * at once, and the server must know the entities that receive them.
+     * <p>Must be called after the application server is started: the messages that already wait
+     * are delivered at once, and the application server must know the entities that receive them.
      */
     private static void deliverAvailableShards(Delivery delivery) {
         remoteDelivery().observeAvailableShards(

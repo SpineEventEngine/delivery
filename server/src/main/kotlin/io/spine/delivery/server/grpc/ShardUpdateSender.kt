@@ -102,7 +102,13 @@ internal class ShardUpdateSender(
      *
      * Declared after the subscribers, as the feed may ask about them at once.
      */
-    private val feed = ShardChangeFeed(THREAD_NAME, inbox, sessions, interval, Reader())
+    private val feed = ShardChangeFeed(
+        threadName = THREAD_NAME,
+        inbox = inbox,
+        sessions = sessions,
+        interval = interval,
+        reader = Reader()
+    )
 
     /**
      * Adds a subscriber.
@@ -177,17 +183,15 @@ internal class ShardUpdateSender(
      *
      * Runs on the feed thread, so no update of a change reaches the subscriber before its
      * initial states.
+     *
+     * @return `false` if the subscriber is already gone, so nothing was read.
      */
-    private fun sendInitialStates(subscriber: Subscriber) {
+    private fun sendInitialStates(subscriber: Subscriber): Boolean {
         if (subscriber !in subscribers) {
-            return
+            return false
         }
-        for (state in readKnownStates()) {
-            if (!subscriber.send(state)) {
-                return
-            }
-        }
-        subscriber.receivesChanges = true
+        subscriber.receivesChanges = readKnownStates().all { subscriber.send(it) }
+        return true
     }
 
     /**

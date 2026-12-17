@@ -87,7 +87,7 @@ internal class ReconnectingObservation(
     }
 
     /**
-     * Opens the stream again after the [delay], unless the observation can not go on.
+     * Opens the stream again after the [delay], unless the observation cannot go on.
      */
     private fun onStreamEnded(status: Status) {
         if (context.isCancelled) {
@@ -95,7 +95,8 @@ internal class ReconnectingObservation(
         }
         if (status.code == Status.Code.UNIMPLEMENTED) {
             logger.atError().log {
-                "The Delivery server does not provide `${ShardObservingServiceGrpc.SERVICE_NAME}`." +
+                "The Delivery server does not provide" +
+                        " `${ShardObservingServiceGrpc.SERVICE_NAME}`." +
                         " The available shards are not observed."
             }
             close()
@@ -119,12 +120,16 @@ internal class ReconnectingObservation(
     }
 
     /**
-     * Opens the next stream.
+     * Opens the next stream, unless the observation is closed.
      *
-     * Asks the channel to connect now if it waits after a failure. Otherwise, the stream would
-     * fail until the channel stops waiting, which may take minutes.
+     * If the channel waits after a failure to connect, which may take minutes, asks it to connect
+     * now. This stream still fails then, because connecting takes time, but the next one
+     * finds the channel connected.
      */
     private fun reopen() {
+        if (context.isCancelled) {
+            return
+        }
         channel.resetConnectBackoff()
         open()
     }

@@ -246,9 +246,10 @@ internal class AvailableShardSenderSpec {
         fun `once of the changes made within the throttling interval`() {
             val observer = sender(throttling = Duration.ofMillis(500)).following()
 
-            repeat(20) { write(first) }
-
+            write(first)
             observer.next() shouldBe first // The first change is sent at once.
+            repeat(19) { write(first) }
+
             observer.next() shouldBe first // The others are sent together.
             observer.expectNone(Duration.ofMillis(700))
         }
@@ -391,13 +392,29 @@ internal class AvailableShardSenderSpec {
         @Test
         fun `nobody while the worker renews its session`() {
             write(first)
-            pickedUp(first, millisAgo = 1_500)
+            pickedUp(first, millisAgo = 1_000)
             val observer = sender(timeoutSeconds = timeout).subscribed()
             observer.expectNone()
 
             pickedUp(first, millisAgo = 0)
 
-            observer.expectNone(Duration.ofSeconds(1))
+            observer.expectNone(Duration.ofMillis(1_500))
+        }
+
+        @Test
+        fun `every subscriber even if a new one connects at that moment`() {
+            write(first)
+            pickedUp(first, millisAgo = 1_000)
+            val sender = sender(timeoutSeconds = timeout)
+            val observer = sender.subscribed()
+            observer.expectNone()
+            // The session expires while the shards are read for the new subscriber.
+            inbox.beforeAllRead = { Thread.sleep(1_500) }
+
+            val another = sender.subscribed()
+
+            another.next() shouldBe first
+            observer.next() shouldBe first
         }
     }
 
@@ -442,13 +459,18 @@ internal class AvailableShardSenderSpec {
 
         @Test
         fun `that fails, closing its stream and serving the others`() {
-            write(first)
             val sender = sender()
+            val healthy = sender.following()
             val failing = sender.subscribed(NoticeObserver(failing = true))
+
+            write(first)
+
+            healthy.next() shouldBe first
             failing.awaitClosed()
             failing.error.shouldNotBeNull()
-
-            sender.subscribed().next() shouldBe first
+            write(second)
+            healthy.next() shouldBe second
+            failing.closures.get() shouldBe 1
         }
 
         @Test
@@ -472,6 +494,7 @@ internal class AvailableShardSenderSpec {
 
             observer.awaitClosed()
             observer.error.shouldBeNull()
+            observer.closures.get() shouldBe 1
         }
 
         @Test

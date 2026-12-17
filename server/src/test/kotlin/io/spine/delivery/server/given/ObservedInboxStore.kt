@@ -88,6 +88,12 @@ internal class ObservedInboxStore(
         return delegate.counts()
     }
 
+    /**
+     * Called before each search of all the shards with messages to deliver.
+     */
+    @Volatile
+    var beforeAllRead: () -> Unit = {}
+
     override fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex> {
         shardReads.incrementAndGet()
         failIfAsked(failingShardReads)
@@ -96,6 +102,7 @@ internal class ObservedInboxStore(
 
     override fun shardsToDeliver(): Set<ShardIndex> {
         allReads.incrementAndGet()
+        beforeAllRead()
         failIfAsked(failingAllReads)
         return delegate.shardsToDeliver()
     }

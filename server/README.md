@@ -135,12 +135,14 @@ The server sends a notice:
  * to a node that connects, for every shard available at that time;
  * to all the nodes, when a shard changes and is available after that. A change is a write or
    a removal of messages, a pick-up, or a release. Changes of one shard that follow each other
-   within 25 milliseconds result in one notice;
+   within 25 milliseconds result in one notice. This interval cannot be changed;
  * to all the nodes, again and again while the shard stays available. The interval is read from
    the `WORK_REMINDER_SECONDS` env variable, as a whole number of seconds. By default, it is `10`.
    A value that is not a positive whole number stops the server at startup;
  * to all the nodes, when the session of a shard with work becomes stale. This way other nodes take
-   over the work of a node that crashed. It requires `SHARD_PROCESSING_TIMEOUT` to be set.
+   over the work of a node that crashed. It requires `SHARD_PROCESSING_TIMEOUT` to be set;
+ * to all the nodes, for every available shard, when the storage reports that changes may have been
+   missed, for example after a Redis connection is established again.
 
 All the nodes receive the same notices, and a notice reserves nothing. The first node to pick up
 the shard delivers its messages, and the others are rejected. With Redis or Hazelcast, a node learns

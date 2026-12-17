@@ -173,9 +173,10 @@ internal class ShardChangeFeed(
      * Does nothing once the feed is closed.
      *
      * @param subject What the action reads, for the log message about a failure.
-     * @param action The action, which throws if it fails to read the stores.
+     * @param action The action, which throws if it fails to read the stores. Returns `false` if
+     *   there was no need to read them, which tells nothing about the state of the stores.
      */
-    fun read(subject: String, action: () -> Unit) {
+    fun read(subject: String, action: () -> Boolean) {
         schedule { tryReading(subject, action) }
     }
 
@@ -217,6 +218,7 @@ internal class ShardChangeFeed(
         if (reader.interested) {
             read("the known shards after missed changes") {
                 reader.readKnownShards().forEach(::changed)
+                true
             }
         }
     }
@@ -273,7 +275,7 @@ internal class ShardChangeFeed(
      * Runs the action that reads the stores, unless a failed read must still wait, and
      * schedules it again if it fails or has to wait.
      */
-    private fun tryReading(subject: String, action: () -> Unit) {
+    private fun tryReading(subject: String, action: () -> Boolean) {
         val now = System.nanoTime()
         val wait = retryWait(now)
         if (wait > 0) {
@@ -281,15 +283,15 @@ internal class ShardChangeFeed(
             return
         }
         try {
-            action()
+            if (action()) {
+                readSucceeded()
+            }
         } catch (e: RuntimeException) {
             logger.atWarning().withCause(e).log {
                 "Reading $subject failed. It will be repeated."
             }
             schedule(readFailed(now)) { tryReading(subject, action) }
-            return
         }
-        readSucceeded()
     }
 
     /**
@@ -387,41 +389,40 @@ private val MAX_RETRY_DELAY: Duration = Duration.ofSeconds(1)
 /**
  * Decides when one shard may be read next.
  *
- * A change of the shard makes an update of it pending. The update may be sent at once,
- * unless the state of the shard was read for sending less than the throttling interval ago.
- * Then it may be sent when that interval ends. Changes made while the update is pending join
- * it, and make no other update.
+ * A change of the shard makes a read of it pending. The read may happen at once, unless
+ * the shard was read less than the throttling interval ago. Then it may happen when that
+ * interval ends. Changes made while the read is pending join it, and make no other read.
  *
  * The methods are synchronized, because changes are recorded on any thread, while
- * the pending updates are taken on the sender thread.
+ * the pending reads are taken on the feed thread.
  */
 private class ShardThrottle {
 
     /**
-     * Whether an update of the shard waits to be sent.
+     * Whether the shard waits to be read.
      */
     private var pending = false
 
     /**
-     * When the pending update may be sent, by [System.nanoTime].
+     * When the pending read may happen, by [System.nanoTime].
      */
-    private var sendAt = 0L
+    private var readAt = 0L
 
     /**
-     * Whether the state of the shard has ever been read for sending.
+     * Whether the shard has ever been read.
      */
     private var readBefore = false
 
     /**
-     * When the state of the shard was last read for sending, by [System.nanoTime].
+     * When the shard was last read, by [System.nanoTime].
      */
     private var lastReadAt = 0L
 
     /**
      * Records a change of the shard.
      *
-     * @return The delay in nanoseconds until the update may be sent, or -1 if an update was
-     *   already pending, in which case its sending is already scheduled.
+     * @return The delay in nanoseconds until the shard may be read, or -1 if a read was
+     *   already pending, in which case it is already scheduled.
      */
     @Synchronized
     fun recordChange(now: Long, intervalNanos: Long): Long {
@@ -429,34 +430,33 @@ private class ShardThrottle {
             return -1
         }
         pending = true
-        sendAt = if (readBefore && now - lastReadAt < intervalNanos) {
+        readAt = if (readBefore && now - lastReadAt < intervalNanos) {
             lastReadAt + intervalNanos
         } else {
             now
         }
-        return max(sendAt - now, 0)
+        return max(readAt - now, 0)
     }
 
     /**
-     * Makes the update pending again, to be sent at once, after reading the state of
-     * the shard has failed.
+     * Makes the read pending again, to happen at once, after reading the shard has failed.
      */
     @Synchronized
     fun retry(now: Long) {
         pending = true
-        sendAt = now
+        readAt = now
     }
 
     /**
-     * Takes the pending update, if its time to be sent has come.
+     * Takes the pending read, if its time has come.
      *
-     * A taken update is no longer pending, and the time of the read that follows is recorded.
+     * A taken read is no longer pending, and its time is recorded.
      *
-     * @return `true` if the update is taken.
+     * @return `true` if the read is taken.
      */
     @Synchronized
     fun takeIfReady(now: Long): Boolean {
-        if (!pending || sendAt - now > 0) {
+        if (!pending || readAt - now > 0) {
             return false
         }
         pending = false
