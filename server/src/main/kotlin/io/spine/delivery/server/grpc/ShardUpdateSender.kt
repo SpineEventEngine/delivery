@@ -218,11 +218,10 @@ internal class ShardUpdateSender(
          * Sends the state of each shard to every subscriber that has received its initial
          * states.
          */
-        override fun readChanged(shards: List<ShardIndex>): Boolean {
+        override fun readChanged(shards: List<ShardIndex>) {
             for (update in readStates(shards)) {
                 subscribers.forEach { if (it.receivesChanges) it.send(update) }
             }
-            return true
         }
 
         override fun readKnownShards(): Collection<ShardIndex> =

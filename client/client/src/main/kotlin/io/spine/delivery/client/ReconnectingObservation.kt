@@ -15,6 +15,7 @@
 package io.spine.delivery.client
 
 import com.google.protobuf.Empty
+import io.grpc.ConnectivityState
 import io.grpc.Context
 import io.grpc.ManagedChannel
 import io.grpc.Status
@@ -40,6 +41,7 @@ import java.util.function.Consumer
  *
  * The observation ends by itself in two cases: if the server does not provide the service,
  * and if the channel is shut down. Opening the stream again would not help in either of them.
+ * A channel that is shut down waits for its open calls, so the stream is closed at once.
  *
  * @param channel The channel to the Delivery server.
  * @param onAvailable The listener of the available shards.
@@ -72,9 +74,35 @@ internal class ReconnectingObservation(
     private var delay = MIN_DELAY
 
     /**
-     * Opens the stream.
+     * Starts the observation.
      */
     fun open() {
+        closeWithChannel()
+        openStream()
+    }
+
+    /**
+     * Closes the observation when the channel is shut down.
+     *
+     * The channel reports only the next change of its state, so the method passes itself
+     * to the channel again after each change, until the observation is closed.
+     */
+    private fun closeWithChannel() {
+        if (context.isCancelled) {
+            return
+        }
+        val state = channel.getState(false)
+        if (state == ConnectivityState.SHUTDOWN) {
+            logger.atInfo().log {
+                "The channel is shut down. The available shards are no longer observed."
+            }
+            close()
+            return
+        }
+        channel.notifyWhenStateChanged(state, ::closeWithChannel)
+    }
+
+    private fun openStream() {
         context.run {
             service.observeAll(Empty.getDefaultInstance(), Notices())
         }
@@ -102,13 +130,6 @@ internal class ReconnectingObservation(
             close()
             return
         }
-        if (channel.isShutdown) {
-            logger.atInfo().log {
-                "The channel is shut down. The available shards are no longer observed."
-            }
-            close()
-            return
-        }
         val current = delay
         delay = minOf(current.multipliedBy(2), MAX_DELAY)
         logger.atInfo().log {
@@ -131,7 +152,7 @@ internal class ReconnectingObservation(
             return
         }
         channel.resetConnectBackoff()
-        open()
+        openStream()
     }
 
     /**

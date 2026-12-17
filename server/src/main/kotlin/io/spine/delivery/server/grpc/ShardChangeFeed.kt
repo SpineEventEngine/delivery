@@ -217,8 +217,12 @@ internal class ShardChangeFeed(
     private fun onMissedChanges() {
         if (reader.interested) {
             read("the known shards after missed changes") {
-                reader.readKnownShards().forEach(::changed)
-                true
+                // The interest may be gone by the time of the read, or of its next attempt.
+                val interested = reader.interested
+                if (interested) {
+                    reader.readKnownShards().forEach(::changed)
+                }
+                interested
             }
         }
     }
@@ -240,7 +244,7 @@ internal class ShardChangeFeed(
      * Passes all the shards whose time to be read has come to the reader, in one batch.
      *
      * If the read fails, the shards become pending again, and are retried after a delay that
-     * grows with each failure.
+     * grows with each failure. If the reader is no longer interested, the shards are dropped.
      */
     private fun readReadyShards() {
         val now = System.nanoTime()
@@ -255,13 +259,12 @@ internal class ShardChangeFeed(
                 ready.add(shard)
             }
         }
-        if (ready.isEmpty()) {
+        if (ready.isEmpty() || !reader.interested) {
             return
         }
         try {
-            if (reader.readChanged(ready)) {
-                readSucceeded()
-            }
+            reader.readChanged(ready)
+            readSucceeded()
         } catch (e: RuntimeException) {
             logger.atWarning().withCause(e).log {
                 "Reading the state of ${ready.size} shards failed. It will be read again."
@@ -337,7 +340,9 @@ internal class ShardChangeFeed(
 internal interface ShardChangeReader {
 
     /**
-     * Whether anyone needs the changes. While it is `false`, the feed ignores them.
+     * Whether anyone needs the changes. While it is `false`, the feed ignores them, and does
+     * not call the other methods. Once it is `true` again, the changes ignored in the meantime
+     * are not passed, so the reader must read all the shards it needs by itself.
      *
      * Called on any thread.
      */
@@ -348,11 +353,8 @@ internal interface ShardChangeReader {
      *
      * Called on the feed thread. An exception means that the read failed, so the same shards
      * are passed again later. A failure to handle the state that was read must not be thrown.
-     *
-     * @return `false` if there was no need to read the stores, which tells nothing about
-     *   the state of the stores.
      */
-    fun readChanged(shards: List<ShardIndex>): Boolean
+    fun readChanged(shards: List<ShardIndex>)
 
     /**
      * Returns all the shards whose state may matter, which the feed treats as changed after

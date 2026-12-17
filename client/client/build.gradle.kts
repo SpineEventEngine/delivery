@@ -28,7 +28,7 @@ dependencies {
                                configuration = "testArtifacts"))
     testImplementation(Testcontainers.lib)
     testImplementation(Testcontainers.junitJupiter)
-    testRuntimeOnly(Grpc.nettyShaded)
+    testImplementation(Grpc.nettyShaded)
 }
 
 // The `integration`-tagged suites run the Delivery server from the Docker image which

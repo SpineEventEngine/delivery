@@ -20,6 +20,7 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
@@ -520,6 +521,28 @@ internal class AvailableShardSenderSpec {
 
         inbox.shardReads.get() shouldBe 0
         inbox.allReads.get() shouldBe 0
+    }
+
+    @Test
+    fun `stop reading the failing stores once the last subscriber leaves`() {
+        val observer = sender().following()
+        observer.expectNone()
+        inbox.failingShardReads.set(Int.MAX_VALUE)
+        inbox.failingAllReads.set(Int.MAX_VALUE)
+        write(first)
+        inbox.reportMissedChanges()
+        observer.expectNone() // The reads fail and are repeated in the meantime.
+        inbox.shardReads.get() shouldBeGreaterThan 1
+        inbox.allReads.get() shouldBeGreaterThan 1
+
+        observer.cancel()
+        Thread.sleep(100) // Lets a read that is already in progress end.
+        val shardReads = inbox.shardReads.get()
+        val allReads = inbox.allReads.get()
+        Thread.sleep(2_500) // Longer than two of the longest delays between the retries.
+
+        inbox.shardReads.get() shouldBe shardReads
+        inbox.allReads.get() shouldBe allReads
     }
 
     @Test

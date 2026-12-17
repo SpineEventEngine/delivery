@@ -19,9 +19,9 @@ import io.grpc.HandlerRegistry
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Server
-import io.grpc.ServerBuilder
 import io.grpc.ServerMethodDefinition
 import io.grpc.Status
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
 import io.grpc.stub.ServerCallStreamObserver
 import io.grpc.stub.StreamObserver
 import io.kotest.assertions.throwables.shouldThrow
@@ -32,6 +32,7 @@ import io.spine.delivery.ShardedWorkAvailable
 import io.spine.delivery.shardedWorkAvailable
 import io.spine.server.delivery.DeliveryStrategy.newIndex
 import io.spine.server.delivery.ShardIndex
+import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -60,7 +61,7 @@ internal class ShardObservationSpec {
     @BeforeEach
     fun start() {
         server = serve(port = 0)
-        client = DeliveryClient.create("localhost", server.port)
+        client = DeliveryClient.create(LOCALHOST, server.port)
     }
 
     @AfterEach
@@ -70,7 +71,7 @@ internal class ShardObservationSpec {
     }
 
     private fun serve(port: Int): Server =
-        ServerBuilder.forPort(port)
+        serverAt(port)
             .addService(service)
             .build()
             .start()
@@ -191,7 +192,19 @@ internal class ShardObservationSpec {
     }
 
     @Test
-    fun `until its channel is shut down`() {
+    fun `until its channel is shut down, letting the channel terminate`() {
+        val channel = channelToServer()
+        DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
+        val stream = service.nextStream()
+
+        channel.shutdown()
+
+        channel.awaitTermination(10, SECONDS) shouldBe true
+        stream.awaitCancelled()
+    }
+
+    @Test
+    fun `until its channel is shut down at once`() {
         val channel = channelToServer()
         val closed = CountDownLatch(1)
         ReconnectingObservation(
@@ -211,7 +224,7 @@ internal class ShardObservationSpec {
         val port = server.port
         server.stop()
         val unknownCalls = UnknownCalls()
-        server = ServerBuilder.forPort(port)
+        server = serverAt(port)
             .fallbackHandlerRegistry(unknownCalls)
             .build()
             .start()
@@ -223,10 +236,24 @@ internal class ShardObservationSpec {
     }
 
     private fun channelToServer(): ManagedChannel =
-        ManagedChannelBuilder.forAddress("localhost", server.port)
+        ManagedChannelBuilder.forAddress(LOCALHOST, server.port)
             .usePlaintext()
             .build()
 }
+
+/**
+ * The loopback address that the servers bind and the clients connect to.
+ *
+ * On macOS, a server listening on all interfaces can share its port with a server of another
+ * process that listens on the loopback address, and that server then gets the connections.
+ */
+private const val LOCALHOST = "127.0.0.1"
+
+/**
+ * Returns the builder of a server at the given port of the [LOCALHOST].
+ */
+private fun serverAt(port: Int): NettyServerBuilder =
+    NettyServerBuilder.forAddress(InetSocketAddress(LOCALHOST, port))
 
 /**
  * The service that lets a test control the streams opened by the client.
