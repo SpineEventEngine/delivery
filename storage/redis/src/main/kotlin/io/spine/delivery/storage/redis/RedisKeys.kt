@@ -86,6 +86,19 @@ internal fun tagOfMessagesKey(key: String): String =
     key.removePrefix("delivery:{inbox:").removeSuffix("}:messages")
 
 /**
+ * The pattern that matches the sorted set of the [messages to deliver][pendingKey] of
+ * every shard.
+ */
+internal const val PENDING_PATTERN = "delivery:{inbox:*}:pending"
+
+/**
+ * Returns the [tag][io.spine.delivery.storage.tag] of the shard whose
+ * [messages to deliver][pendingKey] are listed under the given key.
+ */
+internal fun tagOfPendingKey(key: String): String =
+    key.removePrefix("delivery:{inbox:").removeSuffix("}:pending")
+
+/**
  * The key of the hash that holds the session records: from the [tag][io.spine.delivery.storage.tag]
  * of a shard to the [stored form][io.spine.delivery.storage.sessionForm] of its record.
  */

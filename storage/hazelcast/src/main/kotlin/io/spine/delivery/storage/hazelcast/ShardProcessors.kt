@@ -421,3 +421,36 @@ internal class CountMessages : ReadingProcessor<Int>(ClassId.COUNT) {
         private const val serialVersionUID: Long = 0L
     }
 }
+
+/**
+ * Tells whether a shard holds at least one message to deliver.
+ */
+internal class HasToDeliver : ReadingProcessor<Boolean>(ClassId.HAS_TO_DELIVER) {
+
+    /**
+     * Returns `true` if there is such a message, or `false` if there is none or the shard
+     * has no entry.
+     */
+    override fun process(entry: ShardEntry): Boolean =
+        entry.value?.inbox?.hasToDeliver ?: false
+
+    /**
+     * Writes nothing, as the processor has no data.
+     */
+    override fun writeData(out: ObjectDataOutput) = Unit
+
+    /**
+     * Reads nothing, as the processor has no data.
+     */
+    override fun readData(input: ObjectDataInput) = Unit
+
+    companion object {
+
+        /**
+         * The version of the Java-serialized form, which Hazelcast does not use for this
+         * class, as the class identifies itself for serialization.
+         */
+        @Serial
+        private const val serialVersionUID: Long = 0L
+    }
+}

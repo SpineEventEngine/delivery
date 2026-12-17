@@ -110,6 +110,27 @@ public class InMemoryInboxStore : InboxStore {
     }
 
     /**
+     * Checks the shards one by one, each under its own lock, so the answers for different
+     * shards may come from slightly different moments.
+     */
+    override fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex> =
+        shards.filterTo(HashSet()) { shard ->
+            inboxes[shard]?.let { hasToDeliver(it) } ?: false
+        }
+
+    /**
+     * Checks every shard that has ever been written to, each under its own lock.
+     */
+    override fun shardsToDeliver(): Set<ShardIndex> =
+        inboxes.filterValues { hasToDeliver(it) }.keys
+
+    /**
+     * Tells whether the inbox holds a message to deliver, under the lock of its shard.
+     */
+    private fun hasToDeliver(inbox: ShardInbox<InboxMessage>): Boolean =
+        synchronized(inbox) { inbox.hasToDeliver }
+
+    /**
      * Returns the number of distinct UUIDs in the inbox of the shard.
      */
     override fun count(shard: ShardIndex): Int {

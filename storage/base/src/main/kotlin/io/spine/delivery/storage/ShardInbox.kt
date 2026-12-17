@@ -76,6 +76,12 @@ public class ShardInbox<M : Any>(
         get() = byUuid.size
 
     /**
+     * Whether the shard holds at least one message in the `TO_DELIVER` status.
+     */
+    public val hasToDeliver: Boolean
+        get() = toDeliver != null
+
+    /**
      * The messages of the shard, in no particular order.
      *
      * The collection reflects later changes of the shard, so read it while holding the same
