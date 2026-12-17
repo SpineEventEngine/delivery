@@ -120,6 +120,39 @@ The processing timeout is read from the `SHARD_PROCESSING_TIMEOUT` env variable.
 seconds is expected there. By default, it is 0, which means that the stale-check is not performed at
 all.
 
+# Notices of available shards
+
+`ShardObservingService` tells the application nodes which shards have work that nobody has picked
+up. A node calls `ObserveAll` and keeps the stream open. Each notice carries the index of one
+available shard.
+
+A shard is available if it holds a message in the `TO_DELIVER` status, and a worker that does not
+hold the shard could pick it up now. So a shard is not available while a worker holds it, unless its
+session is stale as described above.
+
+The server sends a notice:
+
+ * to a node that connects, for every shard available at that time;
+ * to all the nodes, when a shard changes and is available after that. A change is a write or
+   a removal of messages, a pick-up, or a release. Changes of one shard that follow each other
+   within 25 milliseconds result in one notice;
+ * to all the nodes, again and again while the shard stays available. The interval is read from
+   the `WORK_REMINDER_SECONDS` env variable, as a whole number of seconds. By default, it is `10`.
+   A value that is not a positive whole number stops the server at startup;
+ * to all the nodes, when the session of a shard with work becomes stale. This way other nodes take
+   over the work of a node that crashed. It requires `SHARD_PROCESSING_TIMEOUT` to be set.
+
+All the nodes receive the same notices, and a notice reserves nothing. The first node to pick up
+the shard delivers its messages, and the others are rejected. With Redis or Hazelcast, a node learns
+about the changes made through any server that shares the storage.
+
+If a delivery fails before it saves its results, its messages stay `TO_DELIVER`. Releasing the shard
+makes it available, so the nodes are notified at once, and one of them repeats the delivery.
+A failure that does not pass is therefore repeated without a pause, unless the application
+slows down its deliveries.
+
+When the server shuts down, it completes the streams, and the nodes connect again.
+
 # Shard updates for the admin UI
 
 The Admin Service streams an update of a shard after the shard is picked up or released, and after
