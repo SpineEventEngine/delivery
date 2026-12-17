@@ -87,7 +87,7 @@ $dokka.location:io.spine.delivery////PointingToDeclaration/delivery-client-base
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper///PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/index.html
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/AbstractDeliveryBootstrapper/#/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/-abstract-delivery-bootstrapper.html
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/executionStrategy/#/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/execution-strategy.html
-$dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/init/#/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/init.html
+$dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/init/#io.spine.server.NodeId/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/init.html
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/newInboxClient/#java.util.function.Supplier<io.grpc.ManagedChannel>/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/new-inbox-client.html
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/newSessionRegistryClient/#java.util.function.Supplier<io.grpc.ManagedChannel>/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/new-session-registry-client.html
 $dokka.location:io.spine.delivery/AbstractDeliveryBootstrapper/self/#/PointingToDeclaration/delivery-client-base/io.spine.delivery/-abstract-delivery-bootstrapper/self.html
