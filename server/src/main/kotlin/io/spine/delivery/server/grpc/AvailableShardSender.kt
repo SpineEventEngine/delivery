@@ -292,14 +292,15 @@ internal class AvailableShardSender(
          * Does nothing if the last subscriber has left since the change. The next one
          * starts with all the available shards.
          */
-        override fun readChanged(shards: List<ShardIndex>) {
+        override fun readChanged(shards: List<ShardIndex>): Boolean {
             if (!interested) {
-                return
+                return false
             }
             val pending = inbox.shardsToDeliver(shards)
             notifyOfAvailable(pending, subscribers)
             shards.filterNot { it in pending }
                 .forEach(::withdraw)
+            return true
         }
 
         /**

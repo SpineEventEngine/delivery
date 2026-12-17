@@ -259,16 +259,16 @@ internal class ShardChangeFeed(
             return
         }
         try {
-            reader.readChanged(ready)
+            if (reader.readChanged(ready)) {
+                readSucceeded()
+            }
         } catch (e: RuntimeException) {
             logger.atWarning().withCause(e).log {
                 "Reading the state of ${ready.size} shards failed. It will be read again."
             }
             ready.forEach { throttles.getValue(it).retry(now) }
             scheduleReading(readFailed(now))
-            return
         }
-        readSucceeded()
     }
 
     /**
@@ -348,8 +348,11 @@ internal interface ShardChangeReader {
      *
      * Called on the feed thread. An exception means that the read failed, so the same shards
      * are passed again later. A failure to handle the state that was read must not be thrown.
+     *
+     * @return `false` if there was no need to read the stores, which tells nothing about
+     *   the state of the stores.
      */
-    fun readChanged(shards: List<ShardIndex>)
+    fun readChanged(shards: List<ShardIndex>): Boolean
 
     /**
      * Returns all the shards whose state may matter, which the feed treats as changed after

@@ -149,9 +149,10 @@ public class ConsistencyTest extends DistributedTest {
 
         client2.writeMessage(toDeliver(currentTime(), another));
 
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         var next = SHARD;
         while (SHARD.equals(next)) { // The notice may be repeated in the meantime.
-            next = observed.poll(30, TimeUnit.SECONDS);
+            next = observed.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         }
         assertThat(next)
                 .isEqualTo(another);
