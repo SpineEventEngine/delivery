@@ -19,6 +19,7 @@ import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.health.v1.HealthGrpc;
 import io.spine.delivery.admin.grpc.AdminServiceGrpc;
 import io.spine.delivery.InboxServiceGrpc;
+import io.spine.delivery.ShardObservingServiceGrpc;
 import io.spine.delivery.ShardServiceGrpc;
 import io.spine.delivery.server.WithApp;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
@@ -91,6 +92,7 @@ final class HealthServiceTest extends WithApp {
                 Arguments.of(HealthGrpc.SERVICE_NAME),
                 Arguments.of(InboxServiceGrpc.SERVICE_NAME),
                 Arguments.of(ShardServiceGrpc.SERVICE_NAME),
+                Arguments.of(ShardObservingServiceGrpc.SERVICE_NAME),
                 Arguments.of(AdminServiceGrpc.SERVICE_NAME)
         );
     }

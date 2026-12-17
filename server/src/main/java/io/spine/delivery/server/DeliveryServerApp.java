@@ -22,6 +22,7 @@ import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.spine.delivery.server.grpc.AdminService;
 import io.spine.delivery.server.grpc.HealthService;
 import io.spine.delivery.server.grpc.InboxService;
+import io.spine.delivery.server.grpc.ShardObservingService;
 import io.spine.delivery.server.grpc.ShardService;
 import io.spine.logging.WithLogging;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
@@ -45,7 +46,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 
 /**
  * The Delivery server: exposes {@link InboxService}, {@link ShardService},
- * {@link AdminService}, and {@link HealthService} via gRPC.
+ * {@link ShardObservingService}, {@link AdminService}, and {@link HealthService} via gRPC.
  *
  * <p>The services keep their data in the stores that the environment variables choose:
  * in memory by default, in Redis if {@code USE_REDIS} and {@code REDIS_HOST} are set,
@@ -104,6 +105,20 @@ public final class DeliveryServerApp implements WithLogging {
             java.time.Duration.ofMillis(25);
 
     /**
+     * The environment variable that sets the {@linkplain #WORK_REMINDER_INTERVAL interval of
+     * the reminders} of the available shards, in seconds.
+     */
+    @VisibleForTesting
+    static final String WORK_REMINDER_VARIABLE = "WORK_REMINDER_SECONDS";
+
+    /**
+     * The interval of the reminders when {@value #WORK_REMINDER_VARIABLE} is not set.
+     */
+    @VisibleForTesting
+    static final java.time.Duration DEFAULT_WORK_REMINDER_INTERVAL =
+            java.time.Duration.ofSeconds(10);
+
+    /**
      * The loopback address that tests bind the gRPC server to and their clients connect to.
      */
     @VisibleForTesting
@@ -145,6 +160,14 @@ public final class DeliveryServerApp implements WithLogging {
             shardUpdatesInterval(System.getenv(SHARD_UPDATES_INTERVAL_VARIABLE));
 
     /**
+     * The time after which the {@link ShardObservingService} repeats the notice of a shard
+     * that has messages to deliver, and that nobody picks up.
+     */
+    @SuppressWarnings("CallToSystemGetenv")
+    private static final java.time.Duration WORK_REMINDER_INTERVAL =
+            workReminderInterval(System.getenv(WORK_REMINDER_VARIABLE));
+
+    /**
      * The threads on which the gRPC server handles the calls.
      */
     private static final ExecutorService executor = newFixedThreadPool(20);
@@ -158,6 +181,11 @@ public final class DeliveryServerApp implements WithLogging {
      * The service that reports whether the other services are serving, once created.
      */
     private @MonotonicNonNull HealthService healthService;
+
+    /**
+     * The service that streams the available shards to the application nodes, once created.
+     */
+    private @MonotonicNonNull ShardObservingService observingService;
 
     /**
      * The address at which the gRPC server is exposed.
@@ -227,13 +255,17 @@ public final class DeliveryServerApp implements WithLogging {
      * are left to {@link #initAndStart()}, which records them in the same future, so that
      * a caller waiting for the port learns the cause instead of waiting for the timeout.
      *
-     * <p>When the server terminates, this method stops sending the shard updates, and then
-     * closes the stores.
+     * <p>When the server terminates, this method stops sending the shard updates and
+     * the notices of the available shards, and then closes the stores.
      */
     private void runServer() throws IOException, InterruptedException {
         try (var stores = stores();
              var adminService = new AdminService(stores.inbox(), stores.sessions(),
-                                                 SHARD_UPDATES_INTERVAL)) {
+                                                 SHARD_UPDATES_INTERVAL);
+             var observing = new ShardObservingService(stores.inbox(), stores.sessions(),
+                                                       SHARD_PROCESSING_TIMEOUT,
+                                                       WORK_REMINDER_INTERVAL)) {
+            observingService = observing;
             serve(stores, adminService);
         }
     }
@@ -249,13 +281,15 @@ public final class DeliveryServerApp implements WithLogging {
         healthService = new HealthService()
                 .register(inboxService)
                 .register(shardService)
-                .register(adminService);
+                .register(adminService)
+                .register(observingService);
         this.server = NettyServerBuilder
                 .forAddress(address)
                 .executor(executor)
                 .addService(inboxService)
                 .addService(shardService)
                 .addService(adminService)
+                .addService(observingService)
                 .addService(healthService)
                 .maxInboundMessageSize(MESSAGE_SIZE)
                 .build();
@@ -272,6 +306,9 @@ public final class DeliveryServerApp implements WithLogging {
         logger().atInfo()
                 .log(() -> format("Configured shard updates interval: `%d` ms.",
                                   SHARD_UPDATES_INTERVAL.toMillis()));
+        logger().atInfo()
+                .log(() -> format("Configured work reminder interval: `%d` seconds.",
+                                  WORK_REMINDER_INTERVAL.toSeconds()));
         server.start();
         var assignedPort = server.getPort();
         boundPort.complete(assignedPort);
@@ -339,6 +376,9 @@ public final class DeliveryServerApp implements WithLogging {
         }
         if (server != null) {
             server.shutdown();
+            // The server accepts no new calls now, and waits for the open ones. The streams of
+            // the available shards stay open until someone closes them.
+            observingService.close();
             awaitTermination();
         }
     }
@@ -444,6 +484,39 @@ public final class DeliveryServerApp implements WithLogging {
     private static String invalidInterval(String value) {
         return format("`%s` must be a non-negative whole number of milliseconds, but was `%s`.",
                       SHARD_UPDATES_INTERVAL_VARIABLE, value);
+    }
+
+    /**
+     * Parses the value of {@value #WORK_REMINDER_VARIABLE}.
+     *
+     * @param value
+     *         the value of the variable, or {@code null} if it is not set
+     * @return the interval, or the {@linkplain #DEFAULT_WORK_REMINDER_INTERVAL default one}
+     *         if the value is {@code null} or empty
+     * @throws IllegalArgumentException
+     *         if the value is not a positive whole number of seconds that fits into {@code int}
+     */
+    @VisibleForTesting
+    static java.time.Duration workReminderInterval(@Nullable String value) {
+        if (isNullOrEmpty(value)) {
+            return DEFAULT_WORK_REMINDER_INTERVAL;
+        }
+        int seconds;
+        try {
+            seconds = Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(invalidReminder(value), e);
+        }
+        checkArgument(seconds > 0, invalidReminder(value));
+        return java.time.Duration.ofSeconds(seconds);
+    }
+
+    /**
+     * Returns the message that rejects the given value of {@value #WORK_REMINDER_VARIABLE}.
+     */
+    private static String invalidReminder(String value) {
+        return format("`%s` must be a positive whole number of seconds, but was `%s`.",
+                      WORK_REMINDER_VARIABLE, value);
     }
 
     /**
