@@ -199,6 +199,9 @@ public final class DeliveryClient
      *         shard -> executor.execute(() -> delivery.deliverMessagesFrom(shard)));
      * }</pre>
      *
+     * <p>Start observing after the bounded contexts of the application are registered: the first
+     * shards arrive at once, and the node must know the entities that receive their messages.
+     *
      * <p>The server passes every available shard when the node connects, and then each shard that
      * becomes available. It repeats a shard from time to time while nobody picks it up. All
      * the observing nodes receive the same shards. Receiving a shard reserves nothing: another

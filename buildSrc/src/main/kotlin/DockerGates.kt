@@ -44,7 +44,7 @@ private const val ABOUT = ""
  * Their `Test` tasks depend on [CheckDockerAvailable], so that an environment without
  * Docker cannot produce a misleading "tests passed" result.
  */
-val dockerDependentModules = setOf("redis", "delivery-client", "integration-test")
+val dockerDependentModules = setOf("redis", "delivery-client", "integration-test", "demo")
 
 /**
  * Names of the modules whose tests additionally need the Delivery server *image*.
@@ -58,7 +58,7 @@ val dockerDependentModules = setOf("redis", "delivery-client", "integration-test
  * needing the image then skip themselves (see `RequiresDeliveryImage`).
  * See [CheckDeliveryImageAvailable].
  */
-val imageDependentModules = setOf("delivery-client", "integration-test")
+val imageDependentModules = setOf("delivery-client", "integration-test", "demo")
 
 /**
  * The Delivery server image, without a tag, as published to Google Artifact Registry.

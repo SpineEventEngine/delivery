@@ -14,6 +14,7 @@
 
 import io.spine.dependency.lib.Grpc
 import io.spine.dependency.lib.JavaX
+import io.spine.dependency.test.Testcontainers
 
 plugins {
     module
@@ -27,4 +28,6 @@ dependencies {
     compileOnly(JavaX.servletApi)
     // A gRPC transport for connecting to the Delivery server.
     runtimeOnly(Grpc.nettyShaded)
+    testImplementation(project(":fixtures"))
+    testImplementation(Testcontainers.lib)
 }

@@ -30,23 +30,19 @@ import io.spine.server.Server;
 import io.spine.server.ServerEnvironment;
 import io.spine.server.delivery.Delivery;
 import io.spine.server.delivery.DeliveryBuilder;
-import io.spine.server.delivery.InboxMessage;
-import io.spine.server.delivery.ShardIndex;
-import io.spine.server.delivery.ShardObserver;
 import io.spine.server.delivery.ShardedWorkRegistry;
 import io.spine.server.delivery.UniformAcrossAllShards;
 import io.spine.server.storage.StorageFactory;
 import io.spine.server.storage.memory.InMemoryStorageFactory;
-import io.spine.server.tenant.TenantAwareRunner;
 import io.spine.server.transport.memory.InMemoryTransportFactory;
 
 import javax.servlet.http.HttpServlet;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static io.spine.util.Exceptions.newIllegalStateException;
 
 /**
@@ -67,7 +63,7 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
     private static final String GCE_SERVER = "delivery-server.c.spine-dev.internal";
 
     private static final ExecutorService limitedCachingExecutor = Executors.newFixedThreadPool(250);
-    private static final ExecutorService observerExecutor = Executors.newFixedThreadPool(50);
+    private static final ExecutorService deliveryExecutor = Executors.newFixedThreadPool(50);
     private static final ManagedChannel channel;
 
     /**
@@ -88,7 +84,12 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
         var storageFactory = InMemoryStorageFactory.newInstance();
         var deliveryBuilder = newDeliveryBuilder();
         workRegistry = deliveryBuilder.getWorkRegistry();
-        server = startServer(newEnvironment(deliveryBuilder, storageFactory));
+        var delivery = deliveryBuilder
+                .setStrategy(UniformAcrossAllShards.forNumber(NUMBER_OF_SHARDS))
+                .setStorageFactory(storageFactory)
+                .build();
+        server = startServer(newEnvironment(delivery, storageFactory));
+        deliverAvailableShards(delivery);
         spineClient = inProcessClient();
         client = ContextAwareServlet::remoteDelivery;
     }
@@ -110,6 +111,8 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
                 .forTarget(server)
                 .executor(limitedCachingExecutor)
                 .usePlaintext()     // There is no SSL set up on GCE.
+                // Detects a lost connection while no shard becomes available.
+                .keepAliveTime(5, TimeUnit.MINUTES)
                 .build();
     }
 
@@ -152,17 +155,24 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
     }
 
     /**
+     * Delivers the messages of every shard that nobody has picked up, whichever node wrote
+     * them, for as long as the application runs.
+     *
+     * <p>Must be called when the server is started: the messages that wait already are delivered
+     * at once, and the server must know the entities that receive them.
+     */
+    private static void deliverAvailableShards(Delivery delivery) {
+        remoteDelivery().observeAvailableShards(
+                shard -> deliveryExecutor.execute(() -> delivery.deliverMessagesFrom(shard)));
+    }
+
+    /**
      * Configures the {@link ServerEnvironment} of the application.
      */
-    private static ServerEnvironment newEnvironment(DeliveryBuilder deliveryBuilder,
+    private static ServerEnvironment newEnvironment(Delivery delivery,
                                                     StorageFactory storageFactory) {
         logger.atDebug()
               .log(() -> "Configuring `ServerEnvironment`.");
-        var delivery = deliveryBuilder
-                .setStrategy(UniformAcrossAllShards.forNumber(NUMBER_OF_SHARDS))
-                .setStorageFactory(storageFactory)
-                .build();
-        delivery.subscribe(new AsyncLocalObserver(delivery, observerExecutor));
         return ServerEnvironment.newBuilder()
                 .under(Production.class, env -> {
                     env.use(delivery);
@@ -170,34 +180,5 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
                     env.use(storageFactory);
                 })
                 .build();
-    }
-
-    /**
-     * An asynchronous shard observer that delivers the observed messages
-     * on the {@linkplain #observerExecutor dedicated executor}.
-     */
-    private static final class AsyncLocalObserver implements ShardObserver {
-
-        private final Delivery delivery;
-        private final ExecutorService executor;
-
-        private AsyncLocalObserver(Delivery delivery, ExecutorService executor) {
-            this.delivery = checkNotNull(delivery);
-            this.executor = checkNotNull(executor);
-        }
-
-        @SuppressWarnings("FutureReturnValueIgnored")
-        @Override
-        public void onMessage(InboxMessage update) {
-            var index = update.shardIndex();
-            executor.submit(() -> runDelivery(update, index));
-        }
-
-        @SuppressWarnings("HandleMethodResult")
-        private void runDelivery(InboxMessage message, ShardIndex index) {
-            var tenant = message.tenant();
-            TenantAwareRunner.with(tenant)
-                             .run(() -> delivery.deliverMessagesFrom(index));
-        }
     }
 }
