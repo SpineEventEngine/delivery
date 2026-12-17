@@ -61,7 +61,7 @@ public final class GreeterServlet extends ContextAwareServlet {
                 .build();
         var greeted = new CountDownLatch(1);
         var startTime = System.currentTimeMillis();
-        var subscriptions = spineClient
+        var subscription = spineClient
                 .asGuest()
                 .command(sayHello)
                 .observe(SaidHello.class, e -> {
@@ -99,6 +99,7 @@ public final class GreeterServlet extends ContextAwareServlet {
             throw newIllegalStateException(e, "Hanged while waiting for a greeting :-(");
         }
         logger().atDebug().log(() -> "Unsubscribing from updates.");
-        subscriptions.forEach(spineClient.subscriptions()::cancel);
+        spineClient.subscriptions()
+                   .cancel(subscription);
     }
 }

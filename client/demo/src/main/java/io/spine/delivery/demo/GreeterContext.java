@@ -34,13 +34,6 @@ final class GreeterContext {
     }
 
     /**
-     * Returns a new instance of this context.
-     */
-    static BoundedContext newInstance() {
-        return builder().build();
-    }
-
-    /**
      * Returns a fully-initialized context builder.
      */
     static BoundedContextBuilder builder() {

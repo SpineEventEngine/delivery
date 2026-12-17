@@ -15,12 +15,9 @@
 /**
  * Root package of the Message Delivery demo application.
  */
-@BoundedContext(GreeterContext.NAME)
 @CheckReturnValue
 @NullMarked
 package io.spine.delivery.demo;
 
 import com.google.errorprone.annotations.CheckReturnValue;
-import io.spine.core.BoundedContext;
-
 import org.jspecify.annotations.NullMarked;

@@ -18,7 +18,11 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.spine.base.Time.currentTime
 import io.spine.delivery.ReadMessagesSinceTime
+import io.spine.delivery.command.writeMessage
+import io.spine.delivery.given.TestInboxMessages.toDeliver
+import io.spine.delivery.readMessagesSinceTime
 import io.spine.delivery.server.WithApp
 import io.spine.server.delivery.DeliveryStrategy.newIndex
 import org.junit.jupiter.api.DisplayName
@@ -46,5 +50,30 @@ internal class InboxServiceSpec : WithApp() {
 
             error.status.code shouldBe Status.Code.UNKNOWN
         }
+    }
+
+    /**
+     * The applications based on Spine 1.x do not know the `context` field of `InboxMessage`,
+     * which the current version of the framework requires.
+     */
+    @Test
+    fun `serve a message without the name of its Bounded Context`() {
+        val message = toDeliver(currentTime(), newIndex(1, 5))
+            .toBuilder()
+            .clearContext()
+            .buildPartial()
+        val request = writeMessage { this.message = message }
+        val page = readMessagesSinceTime {
+            shard = message.shardIndex()
+            pageSize = 10
+        }
+
+        val service = syncInboxService()
+
+        service.writeOne(request)
+
+        service.findOne(message.id).message shouldBe message
+        service.findManyInShard(page).messageList shouldBe listOf(message)
+        service.newestMessageToDeliver(message.shardIndex()).message shouldBe message
     }
 }

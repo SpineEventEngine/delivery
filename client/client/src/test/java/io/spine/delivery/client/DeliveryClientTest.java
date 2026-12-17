@@ -25,7 +25,7 @@ import io.spine.server.delivery.ShardAlreadyPickedUp;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.WorkerId;
 import io.spine.test.delivery.Something;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 import com.google.common.collect.ImmutableList;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import io.spine.delivery.given.DeliveryImage;
@@ -331,15 +331,15 @@ final class DeliveryClientTest {
         void readNewest() {
             var olderMessage = toDeliver(
                     Timestamps.fromSeconds(100000L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             var newerMessage = toDeliver(
                     Timestamps.fromSeconds(100001L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             var newestMessage = toDeliver(
                     Timestamps.fromSeconds(100002L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             client.writeMessages(
                     olderMessage.shardIndex(),
@@ -386,15 +386,15 @@ final class DeliveryClientTest {
         void useStrategyReadingNewest() {
             var olderMessage = toDeliver(
                     Timestamps.fromSeconds(100000L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             var newerMessage = toDeliver(
                     Timestamps.fromSeconds(100001L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             var newestMessage = toDeliver(
                     Timestamps.fromSeconds(100002L),
-                    TypeUrl.from(Something.getDescriptor())
+                    TypeName.from(Something.getDescriptor())
             );
             client.writeMessages(
                     olderMessage.shardIndex(),
@@ -412,14 +412,14 @@ final class DeliveryClientTest {
         private List<InboxMessage> generate(int number) {
             return IntStream
                     .range(0, number)
-                    .mapToObj(i -> toDeliver(newUuid(), TypeUrl.from(Something.getDescriptor())))
+                    .mapToObj(i -> toDeliver(newUuid(), TypeName.from(Something.getDescriptor())))
                     .collect(Collectors.toList());
         }
     }
 
     private static InboxMessage newMessage() {
         return toDeliver(
-                newUuid(), TypeUrl.from(Something.getDescriptor())
+                newUuid(), TypeName.from(Something.getDescriptor())
         );
     }
 }

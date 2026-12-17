@@ -21,7 +21,7 @@ import io.spine.server.delivery.InboxMessage;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.WorkerId;
 import io.spine.test.delivery.Something;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -74,7 +74,7 @@ final class TestEnv {
      * {@code UUID}.
      */
     public static InboxMessage newMessage() {
-        return toDeliver(newUuid(), TypeUrl.from(Something.getDescriptor()));
+        return toDeliver(newUuid(), TypeName.from(Something.getDescriptor()));
     }
 
     /**
@@ -84,7 +84,7 @@ final class TestEnv {
     public static List<InboxMessage> generate(int number) {
         return IntStream
                 .range(0, number)
-                .mapToObj(i -> toDeliver(newUuid(), TypeUrl.from(Something.getDescriptor())))
+                .mapToObj(i -> toDeliver(newUuid(), TypeName.from(Something.getDescriptor())))
                 .collect(toList());
     }
 }

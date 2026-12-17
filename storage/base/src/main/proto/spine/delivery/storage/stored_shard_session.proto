@@ -18,7 +18,6 @@ package spine.delivery.storage;
 
 import "spine/options.proto";
 
-option (type_url_prefix) = "type.spine.io";
 option java_package = "io.spine.delivery.storage";
 option java_outer_classname = "StoredShardSessionProto";
 option java_multiple_files = true;

@@ -1,0 +1,96 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+package io.spine.delivery
+
+import com.google.protobuf.Duration
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.string.shouldContain
+import io.spine.base.Identifier.newUuid
+import io.spine.base.Time.currentTime
+import io.spine.server.NodeId
+import io.spine.server.delivery.DeliveryStrategy.newIndex
+import io.spine.server.delivery.PickUpOutcome
+import io.spine.server.delivery.PickUpOutcomeMixin
+import io.spine.server.delivery.ShardIndex
+import io.spine.server.delivery.ShardSessionRecord
+import io.spine.server.delivery.ShardedWorkRegistry
+import io.spine.server.delivery.workerId
+import io.spine.server.nodeId
+import io.spine.server.storage.memory.InMemoryStorageFactory
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+/**
+ * Tests what [DeliveryBootstrapper] passes to the `Delivery` it configures.
+ *
+ * Supplements [DeliveryBootstrapperTest].
+ */
+@DisplayName("`DeliveryBootstrapper` should")
+internal class DeliveryBootstrapperSpec {
+
+    private val node = nodeId { value = newUuid() }
+
+    private val bootstrapper = DeliveryBootstrapper.newInstance()
+        .withChannel(::NoOpChannel)
+
+    @Test
+    fun `run the delivery on the given node`() {
+        val registry = BusyRegistry()
+        val delivery = bootstrapper.init(node)
+            .setStorageFactory(InMemoryStorageFactory.newInstance())
+            .setWorkRegistry(registry)
+            .build()
+
+        delivery.deliverMessagesFrom(newIndex(0, 1))
+
+        registry.askedBy shouldContainExactly listOf(node)
+    }
+
+    @Test
+    fun `require the application to provide the storage of catch-ups`() {
+        val builder = bootstrapper.init(node)
+
+        val failure = shouldThrow<IllegalStateException> { builder.build() }
+
+        failure.message shouldContain "CatchUpStorage"
+    }
+}
+
+/**
+ * A registry in which another worker always holds the requested shard.
+ */
+private class BusyRegistry : ShardedWorkRegistry {
+
+    /**
+     * The nodes that asked for a shard, in the order of their requests.
+     */
+    val askedBy = mutableListOf<NodeId>()
+
+    private val holder = workerId {
+        nodeId = nodeId { value = newUuid() }
+        value = "another-worker"
+    }
+
+    override fun pickUp(index: ShardIndex, node: NodeId): PickUpOutcome {
+        askedBy.add(node)
+        return PickUpOutcomeMixin.alreadyPicked(holder, currentTime())
+    }
+
+    override fun release(session: ShardSessionRecord) = Unit
+
+    override fun releaseExpiredSessions(inactivityPeriod: Duration): Iterable<ShardIndex> =
+        emptyList()
+}

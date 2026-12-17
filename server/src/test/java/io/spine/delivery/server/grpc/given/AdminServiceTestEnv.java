@@ -18,6 +18,7 @@ import com.google.protobuf.Any;
 import com.google.protobuf.Empty;
 import io.spine.base.Time;
 import io.spine.client.EntityId;
+import io.spine.core.BoundedContextNames;
 import io.spine.core.Event;
 import io.spine.core.EventContext;
 import io.spine.core.EventId;
@@ -43,6 +44,7 @@ import io.spine.server.delivery.InboxMessageStatus;
 import io.spine.server.delivery.InboxSignalId;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.WorkerId;
+import io.spine.type.TypeName;
 
 import java.util.List;
 import java.util.UUID;
@@ -87,7 +89,7 @@ public final class AdminServiceTestEnv {
         var testEventId = testEventId(randomTestString);
         var inboxId = InboxId.newBuilder()
                 .setEntityId(entityId(testEventId))
-                .setTypeUrl("type.spine.io/spine.delivery.TestEvent")
+                .setTypeName(TypeName.of(TestEvent.class).value())
                 .build();
         var inboxMessage = InboxMessage.newBuilder()
                 .setId(inboxMessageId(shardIndex))
@@ -97,6 +99,7 @@ public final class AdminServiceTestEnv {
                 .setLabel(InboxLabel.REACT_UPON_EVENT)
                 .setStatus(InboxMessageStatus.TO_DELIVER)
                 .setWhenReceived(Time.currentTime())
+                .setContext(BoundedContextNames.assumingTests())
                 .build();
         return WriteMessage.newBuilder()
                 .setMessage(inboxMessage)

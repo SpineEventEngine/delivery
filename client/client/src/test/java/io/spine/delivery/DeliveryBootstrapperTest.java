@@ -15,6 +15,8 @@
 package io.spine.delivery;
 
 import com.google.common.testing.NullPointerTester;
+import io.spine.base.Identifier;
+import io.spine.server.NodeId;
 import io.spine.server.delivery.DeliveryBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,12 +27,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @DisplayName("`DeliveryBootstrapper` should")
 final class DeliveryBootstrapperTest {
 
+    private static final NodeId node = NodeId.newBuilder()
+            .setValue(Identifier.newUuid())
+            .build();
+
     @Test
     @DisplayName("be `NPE`-safe")
     void beNpeSafe() {
         assertThrows(
                 NullPointerException.class,
-                () -> DeliveryBootstrapper.newInstance().init()
+                () -> DeliveryBootstrapper.newInstance().init(node)
         );
         var tester = new NullPointerTester();
         tester.testAllPublicInstanceMethods(DeliveryBootstrapper.newInstance());
@@ -41,7 +47,7 @@ final class DeliveryBootstrapperTest {
     void bootstrapDeliveryConfig() {
         var builder = DeliveryBootstrapper.newInstance()
                                           .withChannel(NoOpChannel::new)
-                                          .init();
+                                          .init(node);
         assertThat(builder.hasInboxStorage())
                 .isTrue();
         assertThat(builder.hasWorkRegistry())

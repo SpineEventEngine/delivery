@@ -4,7 +4,6 @@ package spine.delivery.demo;
 
 import "spine/options.proto";
 
-option (type_url_prefix) = "type.spine.io";
 option java_package="io.spine.delivery.demo";
 option java_outer_classname = "GreeterProto";
 option java_multiple_files = true;
@@ -13,6 +12,7 @@ option java_generate_equals_and_hash = true;
 // Says hello to a person only once.
 message Greeter {
     option (entity).kind = AGGREGATE;
+    option (internal_type) = true;
 
     // The ID of the greeter.
     string id = 1;

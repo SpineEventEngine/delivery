@@ -23,11 +23,11 @@ import io.spine.delivery.command.WriteMessage;
 import io.spine.delivery.InboxServiceGrpc;
 import io.spine.delivery.ShardServiceGrpc;
 import io.spine.delivery.given.TestInboxMessages;
-import io.spine.server.ServerEnvironment;
+import io.spine.server.NodeId;
 import io.spine.server.delivery.DeliveryStrategy;
 import io.spine.server.delivery.WorkerId;
 import io.spine.test.delivery.Something;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,8 +47,9 @@ final class DeliveryServerAppTest extends WithApp {
         @Test
         @DisplayName("`ShardService`")
         void shardService() {
-            var node = ServerEnvironment.instance()
-                    .nodeId();
+            var node = NodeId.newBuilder()
+                    .setValue(Identifier.newUuid())
+                    .build();
             var worker = WorkerId.newBuilder()
                     .setNodeId(node)
                     .setValue(Identifier.newUuid())
@@ -68,7 +69,7 @@ final class DeliveryServerAppTest extends WithApp {
         @DisplayName("`InboxService`")
         void inboxService() {
             var message = TestInboxMessages
-                    .toDeliver(Identifier.newUuid(), TypeUrl.of(Something.class));
+                    .toDeliver(Identifier.newUuid(), TypeName.of(Something.class));
             var writeMessage = WriteMessage.newBuilder()
                     .setMessage(message)
                     .build();

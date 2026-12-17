@@ -20,6 +20,7 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import io.spine.base.Identifier;
 import io.spine.delivery.command.PickUpShard;
 import io.spine.delivery.command.ReleaseExpiredSessions;
 import io.spine.delivery.command.ReleaseShard;
@@ -30,7 +31,6 @@ import io.spine.delivery.ShardServiceGrpc;
 import io.spine.delivery.server.grpc.ShardService;
 import io.spine.delivery.storage.memory.InMemoryShardSessionStore;
 import io.spine.server.NodeId;
-import io.spine.server.ServerEnvironment;
 import io.spine.server.delivery.DeliveryStrategy;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.WorkerId;
@@ -50,7 +50,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 public final class ShardServiceTestEnv implements Closeable {
 
-    private static final NodeId node = ServerEnvironment.instance().nodeId();
+    private static final NodeId node = NodeId.newBuilder()
+            .setValue(Identifier.newUuid())
+            .build();
     private static final ShardIndex shard = DeliveryStrategy.newIndex(0, 1);
     private static final WorkerId worker = newWorker();
 

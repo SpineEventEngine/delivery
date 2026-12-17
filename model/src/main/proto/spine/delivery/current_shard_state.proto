@@ -18,7 +18,6 @@ package spine.delivery;
 
 import "spine/options.proto";
 
-option (type_url_prefix) = "type.spine.io";
 option java_package = "io.spine.delivery";
 option java_outer_classname = "ShardSessionHolderProto";
 option java_multiple_files = true;
@@ -31,6 +30,7 @@ import "spine/server/delivery/delivery.proto";
 // Projection that holds current shard state.
 message CurrentShardState {
     option (entity).kind = PROJECTION;
+    option (internal_type) = true;
 
     // The index of the shard this registry is guarding.
     spine.server.delivery.ShardIndex id = 1;

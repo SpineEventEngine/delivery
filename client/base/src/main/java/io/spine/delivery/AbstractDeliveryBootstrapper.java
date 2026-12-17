@@ -21,6 +21,7 @@ import io.spine.delivery.client.RequestExecutionStrategy;
 import io.spine.delivery.client.SessionRegistryClient;
 import io.spine.delivery.client.WorkRegistry;
 import io.spine.delivery.client.strategy.Propagate;
+import io.spine.server.NodeId;
 import io.spine.server.delivery.Delivery;
 import io.spine.server.delivery.DeliveryBuilder;
 import io.spine.server.delivery.InboxStorage;
@@ -63,8 +64,25 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
 
     /**
      * Initializes the underlying {@code DeliveryBuilder} using this bootstrapper configurations.
+     *
+     * <p>The Delivery Server stores the inbox messages and the shard sessions, so the returned
+     * builder already has the storage and the registry for them. The server does not store
+     * the state of the catch-up processes, which belongs to the application.
+     *
+     * <p>Before building the {@code Delivery}, the application must call
+     * {@link DeliveryBuilder#setStorageFactory setStorageFactory()} or
+     * {@link DeliveryBuilder#setCatchUpStorage setCatchUpStorage()} of the returned builder.
+     * Otherwise, {@link DeliveryBuilder#build() build()} throws an {@code IllegalStateException}.
+     * All the nodes of the application must share the state of the catch-ups, because any of them
+     * may deliver the messages of a catch-up.
+     *
+     * @param nodeId
+     *         the identifier of the server node on which the built {@code Delivery} runs;
+     *         it must be unique among the running nodes, because the Delivery Server lets
+     *         a worker with the same ID pick up a shard that is already held
      */
-    public final DeliveryBuilder init() {
+    public final DeliveryBuilder init(NodeId nodeId) {
+        checkNotNull(nodeId);
         checkNotNull(channel, "The gRPC channel must not be `null`.");
         InboxStorage inboxStorage = new RemoteInboxStorage(
                 memoize(() -> newInboxClient(channel))
@@ -72,7 +90,7 @@ public abstract class AbstractDeliveryBootstrapper<T extends AbstractDeliveryBoo
         ShardedWorkRegistry workRegistry = new WorkRegistry(
                 memoize(() -> newSessionRegistryClient(channel))
         );
-        return Delivery.newBuilder()
+        return Delivery.newBuilder(nodeId)
                 .setInboxStorage(inboxStorage)
                 .setWorkRegistry(workRegistry);
     }

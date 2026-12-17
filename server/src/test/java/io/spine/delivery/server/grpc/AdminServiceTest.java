@@ -24,7 +24,7 @@ import io.spine.delivery.server.WithApp;
 import io.spine.logging.WithLogging;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.test.delivery.Something;
-import io.spine.type.TypeUrl;
+import io.spine.type.TypeName;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -298,7 +298,7 @@ final class AdminServiceTest extends WithApp implements WithLogging {
      * Creates a new message to deliver in the given shard.
      */
     private static io.spine.server.delivery.InboxMessage newMessage(ShardIndex index) {
-        return copyWithNewShard(toDeliver(newUuid(), TypeUrl.of(Something.class)), index);
+        return copyWithNewShard(toDeliver(newUuid(), TypeName.of(Something.class)), index);
     }
 
     /**

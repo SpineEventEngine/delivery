@@ -18,7 +18,6 @@ package spine.delivery;
 
 import "spine/options.proto";
 
-option (type_url_prefix) = "type.spine.io";
 option java_package = "io.spine.delivery";
 option java_outer_classname = "InboxMessageHolderProto";
 option java_multiple_files = true;
@@ -32,6 +31,7 @@ import "spine/server/delivery/delivery.proto";
 // A holder of an inbox message.
 message InboxMessageHolder {
     option (entity).kind = PROJECTION;
+    option (internal_type) = true;
 
     spine.server.delivery.InboxMessageId id = 1;
 

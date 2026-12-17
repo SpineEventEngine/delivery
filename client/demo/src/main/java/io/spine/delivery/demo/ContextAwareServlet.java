@@ -17,20 +17,25 @@ package io.spine.delivery.demo;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.inprocess.InProcessChannelBuilder;
+import io.spine.base.Identifier;
 import io.spine.client.Client;
 import io.spine.delivery.DeliveryBootstrapper;
 import io.spine.delivery.client.DeliveryClient;
 import io.spine.logging.Logger;
 import io.spine.logging.LoggingFactory;
 import io.spine.logging.WithLogging;
+import io.spine.server.Application;
+import io.spine.server.NodeId;
 import io.spine.server.Server;
 import io.spine.server.ServerEnvironment;
 import io.spine.server.delivery.Delivery;
+import io.spine.server.delivery.DeliveryBuilder;
 import io.spine.server.delivery.InboxMessage;
 import io.spine.server.delivery.ShardIndex;
 import io.spine.server.delivery.ShardObserver;
 import io.spine.server.delivery.ShardedWorkRegistry;
 import io.spine.server.delivery.UniformAcrossAllShards;
+import io.spine.server.storage.StorageFactory;
 import io.spine.server.storage.memory.InMemoryStorageFactory;
 import io.spine.server.tenant.TenantAwareRunner;
 import io.spine.server.transport.memory.InMemoryTransportFactory;
@@ -65,6 +70,13 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
     private static final ExecutorService observerExecutor = Executors.newFixedThreadPool(50);
     private static final ManagedChannel channel;
 
+    /**
+     * The identifier of the server node on which this application runs.
+     */
+    protected static final NodeId nodeId = NodeId.newBuilder()
+            .setValue(Identifier.newUuid())
+            .build();
+
     protected static final Supplier<DeliveryClient> client;
     protected static final String SERVER_NAME = "DemoServer";
     protected static final Server server;
@@ -73,8 +85,10 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
 
     static {
         channel = deliveryServerChannel();
-        workRegistry = configureEnv();
-        server = startServer();
+        var storageFactory = InMemoryStorageFactory.newInstance();
+        var deliveryBuilder = newDeliveryBuilder();
+        workRegistry = deliveryBuilder.getWorkRegistry();
+        server = startServer(newEnvironment(deliveryBuilder, storageFactory));
         spineClient = inProcessClient();
         client = ContextAwareServlet::remoteDelivery;
     }
@@ -112,10 +126,13 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
     /**
      * Configures and starts the {@link GreeterContext demo} server.
      */
-    private static Server startServer() {
-        var demoContext = GreeterContext.builder();
+    private static Server startServer(ServerEnvironment environment) {
+        var application = Application.newBuilder()
+                .setServerEnvironment(environment)
+                .add(GreeterContext.builder())
+                .build();
         var server = Server.inProcess(SERVER_NAME)
-                           .add(demoContext)
+                           .setApplication(application)
                            .build();
         try {
             server.start();
@@ -126,24 +143,33 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
     }
 
     /**
-     * Configures the application {@link ServerEnvironment}.
+     * Creates a builder of the {@link Delivery} backed by the Delivery Server.
      */
-    private static ShardedWorkRegistry configureEnv() {
+    private static DeliveryBuilder newDeliveryBuilder() {
+        return DeliveryBootstrapper.newInstance()
+                                   .withChannel(() -> channel)
+                                   .init(nodeId);
+    }
+
+    /**
+     * Configures the {@link ServerEnvironment} of the application.
+     */
+    private static ServerEnvironment newEnvironment(DeliveryBuilder deliveryBuilder,
+                                                    StorageFactory storageFactory) {
         logger.atDebug()
               .log(() -> "Configuring `ServerEnvironment`.");
-        var deliveryBuilder = DeliveryBootstrapper.newInstance()
-                                                  .withChannel(() -> channel)
-                                                  .init();
         var delivery = deliveryBuilder
                 .setStrategy(UniformAcrossAllShards.forNumber(NUMBER_OF_SHARDS))
+                .setStorageFactory(storageFactory)
                 .build();
-        delivery.subscribe(new AsyncLocalObserver(observerExecutor));
-        ServerEnvironment
-                .when(Production.class)
-                .use(delivery)
-                .use(InMemoryTransportFactory.newInstance())
-                .use(InMemoryStorageFactory.newInstance());
-        return deliveryBuilder.getWorkRegistry();
+        delivery.subscribe(new AsyncLocalObserver(delivery, observerExecutor));
+        return ServerEnvironment.newBuilder()
+                .under(Production.class, env -> {
+                    env.use(delivery);
+                    env.use(InMemoryTransportFactory.newInstance());
+                    env.use(storageFactory);
+                })
+                .build();
     }
 
     /**
@@ -152,24 +178,23 @@ abstract class ContextAwareServlet extends HttpServlet implements WithLogging {
      */
     private static final class AsyncLocalObserver implements ShardObserver {
 
-        @SuppressWarnings({"FieldCanBeLocal", "unused"})
+        private final Delivery delivery;
         private final ExecutorService executor;
 
-        private AsyncLocalObserver(ExecutorService executor) {
+        private AsyncLocalObserver(Delivery delivery, ExecutorService executor) {
+            this.delivery = checkNotNull(delivery);
             this.executor = checkNotNull(executor);
         }
 
         @SuppressWarnings("FutureReturnValueIgnored")
         @Override
         public void onMessage(InboxMessage update) {
-            var delivery = ServerEnvironment.instance()
-                                            .delivery();
             var index = update.shardIndex();
-            executor.submit(() -> runDelivery(update, delivery, index));
+            executor.submit(() -> runDelivery(update, index));
         }
 
         @SuppressWarnings("HandleMethodResult")
-        private static void runDelivery(InboxMessage message, Delivery delivery, ShardIndex index) {
+        private void runDelivery(InboxMessage message, ShardIndex index) {
             var tenant = message.tenant();
             TenantAwareRunner.with(tenant)
                              .run(() -> delivery.deliverMessagesFrom(index));
