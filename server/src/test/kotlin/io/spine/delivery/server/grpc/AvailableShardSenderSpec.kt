@@ -20,9 +20,9 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
-import io.kotest.matchers.longs.shouldBeLessThan
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -42,6 +42,7 @@ import io.spine.server.delivery.InboxMessageStatus.DELIVERED
 import io.spine.server.delivery.ShardIndex
 import io.spine.server.delivery.WorkerId
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -271,13 +272,12 @@ internal class AvailableShardSenderSpec {
             }
 
             write(first)
-            observer.next() shouldBe first
-            val start = System.nanoTime()
-            observer.next() shouldBe first
+            val one = observer.nextNotice()
+            val another = observer.nextNotice()
 
-            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
-            // The first notice may reach the test a little later than it is sent.
-            elapsed shouldBeGreaterThanOrEqual interval.toMillis() - 100
+            one.shard shouldBe first
+            another.shard shouldBe first
+            another.timeSince(one) shouldBeGreaterThanOrEqualTo interval
             observer.expectNone(interval.multipliedBy(2))
         }
 
@@ -315,30 +315,29 @@ internal class AvailableShardSenderSpec {
         fun `while nobody picks up the shard`() {
             write(first)
             val observer = sender(reminders = interval).subscribed()
-            observer.next() shouldBe first
-            val start = System.nanoTime()
 
-            repeat(2) { observer.next() shouldBe first }
+            val notices = List(3) { observer.nextNotice() }
 
-            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
-            // The first notice may reach the test a little later than the timer is set.
-            elapsed shouldBeGreaterThanOrEqual interval.toMillis() * 2 - 100
+            notices.forEach { it.shard shouldBe first }
+            notices.zipWithNext { earlier, later ->
+                later.timeSince(earlier) shouldBeGreaterThanOrEqualTo interval
+            }
         }
 
         @Test
         fun `at the same time even if the shard changes`() {
             write(first)
             val observer = sender(reminders = interval).subscribed()
-            observer.next() shouldBe first
-            val start = System.nanoTime()
+            val initial = observer.nextNotice()
+            initial.shard shouldBe first
             Thread.sleep(interval.toMillis() / 2)
 
             write(first)
             observer.next() shouldBe first // For the change.
-            observer.next() shouldBe first // The reminder.
+            val reminder = observer.nextNotice()
 
-            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
-            elapsed shouldBeLessThan interval.toMillis() * 3 / 2
+            reminder.shard shouldBe first
+            reminder.timeSince(initial) shouldBeLessThan interval.multipliedBy(3).dividedBy(2)
         }
 
         @Test
@@ -414,6 +413,20 @@ internal class AvailableShardSenderSpec {
             observer.next() shouldBe first
 
             expiring.pickUp(first, west).shouldNotBeNull()
+        }
+
+        @Test
+        fun `at that moment even if the shard has just been read`() {
+            val throttling = Duration.ofSeconds(5)
+            pickedUp(first, millisAgo = 1_000)
+            val observer = sender(timeoutSeconds = timeout, throttling = throttling).subscribed()
+            observer.expectNone()
+
+            write(first) // The read of this change starts the throttling interval.
+            val start = System.nanoTime()
+            observer.next() shouldBe first
+
+            Duration.ofNanos(System.nanoTime() - start) shouldBeLessThan Duration.ofSeconds(3)
         }
 
         @Test
@@ -494,14 +507,14 @@ internal class AvailableShardSenderSpec {
             slow.expectNone()
             write(second) // Waits for the interval that started with the previous write.
             slow.becomeReady()
-            listOf(slow.next(), slow.next()).shouldContainExactlyInAnyOrder(first, second)
-            val start = System.nanoTime()
+            val delayed = listOf(slow.nextNotice(), slow.nextNotice())
+            delayed.map { it.shard }.shouldContainExactlyInAnyOrder(first, second)
 
-            slow.next() shouldBe second
+            val next = slow.nextNotice()
 
-            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
-            // The notice may reach the test a little later than it is sent.
-            elapsed shouldBeGreaterThanOrEqual interval.toMillis() - 100
+            next.shard shouldBe second
+            next.timeSince(delayed.first { it.shard == second })
+                .shouldBeGreaterThanOrEqualTo(interval)
             slow.expectNone()
         }
 
@@ -574,13 +587,15 @@ internal class AvailableShardSenderSpec {
     fun `stop reading the failing stores once the last subscriber leaves`() {
         val observer = sender().following()
         observer.expectNone()
+        val shardReadsBefore = inbox.shardReads.get()
+        val allReadsBefore = inbox.allReads.get()
         inbox.failingShardReads.set(Int.MAX_VALUE)
         inbox.failingAllReads.set(Int.MAX_VALUE)
         write(first)
         inbox.reportMissedChanges()
-        observer.expectNone() // The reads fail and are repeated in the meantime.
-        inbox.shardReads.get() shouldBeGreaterThan 1
-        inbox.allReads.get() shouldBeGreaterThan 1
+        // Each read fails, and is repeated at least once.
+        inbox.shardReads.awaitAtLeast(shardReadsBefore + 2)
+        inbox.allReads.awaitAtLeast(allReadsBefore + 2)
 
         observer.cancel()
         Thread.sleep(100) // Lets a read that is already in progress end.
@@ -590,6 +605,14 @@ internal class AvailableShardSenderSpec {
 
         inbox.shardReads.get() shouldBe shardReads
         inbox.allReads.get() shouldBe allReads
+    }
+
+    private fun AtomicInteger.awaitAtLeast(count: Int) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
+        while (get() < count && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+        }
+        get() shouldBeGreaterThanOrEqual count
     }
 
     @Test

@@ -273,14 +273,15 @@ internal class AvailableShardSender(
      * Schedules a check of the shard after the given delay, instead of the one scheduled
      * before.
      *
-     * The shard is checked as if it has changed, so it is read together with the changed ones,
-     * and read again if the read fails.
+     * The shard is read together with the changed ones, and read again if the read fails.
+     * The read does not wait for the throttling interval, so a change made just before
+     * a session expires does not delay the notice. [Subscriber] still throttles the notices.
      */
     private fun scheduleRecheck(shard: ShardIndex, delayNanos: Long, isReminder: Boolean) {
         rechecks.remove(shard)?.cancel()
         val task = feed.schedule(delayNanos) {
             rechecks.remove(shard)
-            feed.changed(shard)
+            feed.readNow(shard)
         }
         rechecks[shard] = Recheck(isReminder, task)
     }

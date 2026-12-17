@@ -140,6 +140,25 @@ internal class ShardObservationSpec {
     }
 
     @Test
+    fun `connecting again after the channel refuses several calls`() {
+        val channel = BasicChannel(channelToServer())
+        try {
+            DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
+            val stream = service.nextStream()
+            channel.refusals.set(2)
+            stream.onCompleted()
+
+            service.nextStream().send(first)
+
+            nextPassed() shouldBe first
+            channel.calls.get() shouldBe 4
+            service.expectNoStream()
+        } finally {
+            channel.shutdownNow()
+        }
+    }
+
+    @Test
     fun `going on when the listener fails`() {
         client.observeAvailableShards {
             passed.add(it)
@@ -224,13 +243,23 @@ internal class ShardObservationSpec {
     }
 
     @Test
-    fun `closing the observation if the channel refuses the call`() {
-        val channel = object : BasicChannel(channelToServer()) {
-            override fun <Q : Any, R : Any> newCall(
-                method: MethodDescriptor<Q, R>,
-                options: CallOptions
-            ): ClientCall<Q, R> = error("The channel refuses the call, as the test requires.")
-        }
+    fun `making no calls after its channel is shut down`() {
+        val channel = BasicChannel(channelToServer())
+        DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
+        // The delays before these streams add up to 300 ms, and the next one is 400 ms.
+        repeat(3) { service.nextStream().onCompleted() }
+        Thread.sleep(100) // Lets the client learn that the last stream ended.
+
+        channel.shutdown()
+        Thread.sleep(1_500)
+
+        channel.calls.get() shouldBe 3
+    }
+
+    @Test
+    fun `closing the observation if the channel refuses the first call`() {
+        val channel = BasicChannel(channelToServer())
+        channel.refusals.set(1)
         val closed = CountDownLatch(1)
         val observation = ReconnectingObservation(
             channel = channel,
@@ -334,12 +363,28 @@ private class Stream(
  *
  * In particular, it does not tell the state of its connection.
  */
-private open class BasicChannel(private val delegate: ManagedChannel) : ManagedChannel() {
+private class BasicChannel(private val delegate: ManagedChannel) : ManagedChannel() {
+
+    /**
+     * How many calls were requested, including the refused ones.
+     */
+    val calls = AtomicInteger()
+
+    /**
+     * How many of the next calls the channel refuses by throwing an exception.
+     */
+    val refusals = AtomicInteger()
 
     override fun <Q : Any, R : Any> newCall(
         method: MethodDescriptor<Q, R>,
         options: CallOptions
-    ): ClientCall<Q, R> = delegate.newCall(method, options)
+    ): ClientCall<Q, R> {
+        calls.incrementAndGet()
+        check(refusals.getAndUpdate { maxOf(it - 1, 0) } == 0) {
+            "The channel refuses the call, as the test requires."
+        }
+        return delegate.newCall(method, options)
+    }
 
     override fun authority(): String = delegate.authority()
 

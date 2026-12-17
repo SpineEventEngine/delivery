@@ -37,9 +37,9 @@ internal class NoticeObserver(
 ) : ServerCallStreamObserver<ShardedWorkAvailable>() {
 
     /**
-     * The shards of the received notices, in the order they were sent.
+     * The received notices, in the order they were sent.
      */
-    private val shards = LinkedBlockingQueue<ShardIndex>()
+    private val notices = LinkedBlockingQueue<Notice>()
 
     /**
      * Opens when the server completes the stream, or closes it with an error.
@@ -69,7 +69,7 @@ internal class NoticeObserver(
 
     override fun onNext(value: ShardedWorkAvailable) {
         check(!failing) { "The subscriber is gone." }
-        shards.add(value.shard)
+        notices.add(Notice(value.shard, sentAt = System.nanoTime()))
     }
 
     override fun onError(t: Throwable) {
@@ -126,15 +126,20 @@ internal class NoticeObserver(
     /**
      * Returns the shard of the next notice, waiting for it.
      */
-    fun next(): ShardIndex =
-        shards.poll(TIMEOUT.toMillis(), MILLISECONDS)
+    fun next(): ShardIndex = nextNotice().shard
+
+    /**
+     * Returns the next notice, waiting for it.
+     */
+    fun nextNotice(): Notice =
+        notices.poll(TIMEOUT.toMillis(), MILLISECONDS)
             ?: fail { "No notice arrived within $TIMEOUT." }
 
     /**
      * Checks that no notice arrives within the given period.
      */
     fun expectNone(period: Duration = QUIET_PERIOD) {
-        shards.poll(period.toMillis(), MILLISECONDS).shouldBeNull()
+        notices.poll(period.toMillis(), MILLISECONDS).shouldBeNull()
     }
 
     /**
@@ -145,6 +150,21 @@ internal class NoticeObserver(
             fail { "The stream was not closed within $TIMEOUT." }
         }
     }
+}
+
+/**
+ * A notice that the server has sent.
+ *
+ * @property shard The shard of the notice.
+ * @property sentAt When the server sent the notice, by [System.nanoTime]. Does not depend on
+ *   when the test takes the notice.
+ */
+internal class Notice(val shard: ShardIndex, private val sentAt: Long) {
+
+    /**
+     * Returns the time that passed from sending the given notice to sending this one.
+     */
+    fun timeSince(earlier: Notice): Duration = Duration.ofNanos(sentAt - earlier.sentAt)
 }
 
 /**

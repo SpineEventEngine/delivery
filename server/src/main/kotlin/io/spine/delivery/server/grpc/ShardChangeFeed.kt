@@ -50,6 +50,8 @@ import kotlin.math.min
  * changes made in the meantime are read together. Each shard is throttled on its own: a
  * shard that changes often never delays the others.
  *
+ * The reader can ask for a read that does not wait for the interval, see [readNow].
+ *
  * ## Missed changes
  *
  * A store may report that it could have missed changes, for example after it connected to
@@ -154,6 +156,21 @@ internal class ShardChangeFeed(
         if (delay >= 0) {
             scheduleReading(delay)
         }
+    }
+
+    /**
+     * Schedules reading the shard at once, even if its throttling interval is in progress.
+     *
+     * Meant for a shard whose state changes with time, so no store reports the change.
+     * Does nothing while the reader is not interested.
+     */
+    fun readNow(shard: ShardIndex) {
+        if (!reader.interested) {
+            return
+        }
+        throttles.computeIfAbsent(shard) { ShardThrottle() }
+            .makeReady(System.nanoTime())
+        scheduleReading(0)
     }
 
     /**
@@ -272,7 +289,7 @@ internal class ShardChangeFeed(
             logger.atWarning().withCause(e).log {
                 "Reading the state of ${ready.size} shards failed. It will be read again."
             }
-            ready.forEach { throttles.getValue(it).retry(now) }
+            ready.forEach { throttles.getValue(it).makeReady(now) }
             scheduleReading(readFailed(now))
         }
     }
@@ -462,10 +479,10 @@ private class ShardThrottle {
     }
 
     /**
-     * Makes the read pending again, to happen at once, after reading the shard has failed.
+     * Makes a read pending that may happen at once, whether or not the interval has ended.
      */
     @Synchronized
-    fun retry(now: Long) {
+    fun makeReady(now: Long) {
         pending = true
         readAt = now
     }

@@ -26,6 +26,7 @@ import io.spine.server.delivery.ShardIndex
 import java.time.Duration
 import java.util.concurrent.CompletableFuture.delayedExecutor
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 
 /**
@@ -42,6 +43,9 @@ import java.util.function.Consumer
  * and if the channel is shut down. Opening the stream again would not help in either of them.
  * A channel that is shut down waits for its open calls, so the observation closes the stream
  * within [CHANNEL_CHECK_INTERVAL].
+ *
+ * A channel may also refuse to make a call by throwing an exception. This counts as a stream
+ * that has ended, except for the very first call, whose failure is thrown to the caller.
  *
  * @param channel The channel to the Delivery server.
  * @param onAvailable The listener of the available shards.
@@ -81,39 +85,45 @@ internal class ReconnectingObservation(
      */
     fun open() {
         try {
-            openStream()
+            openStream(Notices())
         } catch (e: RuntimeException) {
             close()
             throw e
         }
-        closeWithChannel()
+        watchChannel()
     }
 
     /**
-     * Closes the observation if the channel is shut down. Otherwise, checks it again after
-     * [CHANNEL_CHECK_INTERVAL], until the observation is closed.
+     * Checks every [CHANNEL_CHECK_INTERVAL] whether the channel is shut down, until
+     * the observation ends.
      *
      * The channel could report the changes of its state instead. But not every channel supports
      * that, and the channel would keep a closed observation until its state changes.
      */
-    private fun closeWithChannel() {
-        if (context.isCancelled) {
+    private fun watchChannel() {
+        if (hasEnded()) {
             return
         }
-        if (channel.isShutdown) {
+        delayedExecutor(CHANNEL_CHECK_INTERVAL.toMillis(), MILLISECONDS)
+            .execute(::watchChannel)
+    }
+
+    /**
+     * Tells whether the observation is closed. Closes it first if the channel is shut down.
+     */
+    private fun hasEnded(): Boolean {
+        if (!context.isCancelled && channel.isShutdown) {
             logger.atInfo().log {
                 "The channel is shut down. The available shards are no longer observed."
             }
             close()
-            return
         }
-        delayedExecutor(CHANNEL_CHECK_INTERVAL.toMillis(), MILLISECONDS)
-            .execute(::closeWithChannel)
+        return context.isCancelled
     }
 
-    private fun openStream() {
+    private fun openStream(notices: Notices) {
         context.run {
-            service.observeAll(Empty.getDefaultInstance(), Notices())
+            service.observeAll(Empty.getDefaultInstance(), notices)
         }
     }
 
@@ -127,7 +137,7 @@ internal class ReconnectingObservation(
      * Opens the stream again after the [delay], unless the observation cannot go on.
      */
     private fun onStreamEnded(status: Status) {
-        if (context.isCancelled) {
+        if (hasEnded()) {
             return
         }
         if (status.code == Status.Code.UNIMPLEMENTED) {
@@ -143,25 +153,30 @@ internal class ReconnectingObservation(
         delay = minOf(current.multipliedBy(2), MAX_DELAY)
         logger.atInfo().log {
             "The stream of the available shards ended" +
-                    " (${status.code}: ${status.description ?: "no details"})." +
+                    " (${status.code}: ${status.details()})." +
                     " Opening it again in ${current.toMillis()} ms."
         }
         delayedExecutor(current.toMillis(), MILLISECONDS).execute(::reopen)
     }
 
     /**
-     * Opens the next stream, unless the observation is closed.
+     * Opens the next stream, unless the observation has ended.
      *
      * If the channel waits after a failure to connect, which may take minutes, asks it to connect
      * now. This stream still fails then, because connecting takes time, but the next one
      * finds the channel connected.
      */
     private fun reopen() {
-        if (context.isCancelled) {
+        if (hasEnded()) {
             return
         }
-        channel.resetConnectBackoff()
-        openStream()
+        val notices = Notices()
+        try {
+            channel.resetConnectBackoff()
+            openStream(notices)
+        } catch (e: RuntimeException) {
+            notices.onError(e)
+        }
     }
 
     /**
@@ -170,6 +185,14 @@ internal class ReconnectingObservation(
     private inner class Notices : StreamObserver<ShardedWorkAvailable> {
 
         private val openedAt = System.nanoTime()
+
+        /**
+         * Whether the end of the stream is handled.
+         *
+         * A call that throws an exception when it is made may also report its end here.
+         * Only the first of the two opens the next stream.
+         */
+        private val ended = AtomicBoolean()
 
         override fun onNext(notice: ShardedWorkAvailable) {
             delay = MIN_DELAY
@@ -183,6 +206,9 @@ internal class ReconnectingObservation(
         override fun onCompleted() = onEnd(Status.OK)
 
         private fun onEnd(status: Status) {
+            if (!ended.compareAndSet(false, true)) {
+                return
+            }
             if (System.nanoTime() - openedAt > MAX_DELAY.toNanos()) {
                 delay = MIN_DELAY
             }
@@ -209,6 +235,12 @@ internal class ReconnectingObservation(
         }
     }
 }
+
+/**
+ * Returns what is known about the reason of the status, for a log message.
+ */
+private fun Status.details(): String =
+    description ?: cause?.toString() ?: "no details"
 
 /**
  * The time between two checks of whether the channel is shut down.

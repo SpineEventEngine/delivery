@@ -110,6 +110,8 @@ abstract class DistributedTest {
                 .withLogConsumer(new Slf4jLogConsumer(LOGGER).withPrefix(logOutputPrefix))
                 .withNetwork(network)
                 .withEnv("USE_HAZELCAST", "true")
+                // Longer than any test, so that no test takes a reminder for another notice.
+                .withEnv("WORK_REMINDER_SECONDS", "3600")
                 .withCreateContainerCmdModifier(m -> {
                     var config = m.getHostConfig()
                                   .withCapAdd(Capability.NET_ADMIN);
