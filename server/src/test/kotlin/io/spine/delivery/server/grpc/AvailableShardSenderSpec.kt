@@ -189,9 +189,13 @@ internal class AvailableShardSenderSpec {
 
         @Test
         fun `every subscriber of a message written to a free shard`() {
+            write(second)
             val sender = sender()
-            val one = sender.following()
+            val one = sender.subscribed()
             val another = sender.subscribed()
+            // After these notices, both have received the shards available at the start.
+            one.next() shouldBe second
+            another.next() shouldBe second
 
             write(first)
 
@@ -253,6 +257,28 @@ internal class AvailableShardSenderSpec {
 
             observer.next() shouldBe first // The others are sent together.
             observer.expectNone(Duration.ofMillis(700))
+        }
+
+        @Test
+        fun `with the throttling interval between the notices even if a read is slow`() {
+            val interval = Duration.ofMillis(500)
+            val observer = sender(throttling = interval).following()
+            observer.expectNone()
+            inbox.beforeShardRead = {
+                inbox.beforeShardRead = {}
+                write(first) // The shard changes again during the read.
+                Thread.sleep(interval.toMillis() * 3 / 2)
+            }
+
+            write(first)
+            observer.next() shouldBe first
+            val start = System.nanoTime()
+            observer.next() shouldBe first
+
+            val elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis()
+            // The first notice may reach the test a little later than it is sent.
+            elapsed shouldBeGreaterThanOrEqual interval.toMillis() - 100
+            observer.expectNone(interval.multipliedBy(2))
         }
 
         @Test

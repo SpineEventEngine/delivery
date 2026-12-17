@@ -43,10 +43,12 @@ import kotlin.math.min
  *
  * ## Throttling
  *
- * A shard is passed to the reader at most once per interval. When a shard changes, and was not
- * read during the last interval, it is read at once. Otherwise, it is read when the interval
- * ends, so all the changes made in the meantime are read together. Each shard is throttled
- * on its own: a shard that changes often never delays the others.
+ * A shard is passed to the reader at most once per interval, which starts when the reader
+ * has handled the shard. So whatever the reader sends about the shard is at least an
+ * interval apart, however long the reads take. When a shard changes, and no interval is in
+ * progress, it is read at once. Otherwise, it is read when the interval ends, so all the
+ * changes made in the meantime are read together. Each shard is throttled on its own: a
+ * shard that changes often never delays the others.
  *
  * ## Missed changes
  *
@@ -265,12 +267,27 @@ internal class ShardChangeFeed(
         try {
             reader.readChanged(ready)
             readSucceeded()
+            startIntervals(ready)
         } catch (e: RuntimeException) {
             logger.atWarning().withCause(e).log {
                 "Reading the state of ${ready.size} shards failed. It will be read again."
             }
             ready.forEach { throttles.getValue(it).retry(now) }
             scheduleReading(readFailed(now))
+        }
+    }
+
+    /**
+     * Starts the throttling intervals of the shards that the reader has just handled, and
+     * schedules reading those that changed in the meantime.
+     */
+    private fun startIntervals(shards: List<ShardIndex>) {
+        val now = System.nanoTime()
+        for (shard in shards) {
+            val delay = throttles.getValue(shard).readEnded(now, intervalNanos)
+            if (delay >= 0) {
+                scheduleReading(delay)
+            }
         }
     }
 
@@ -419,7 +436,8 @@ private class ShardThrottle {
     private var readBefore = false
 
     /**
-     * When the shard was last read, by [System.nanoTime].
+     * When the last read of the shard ended, or started if it has not ended yet,
+     * by [System.nanoTime].
      */
     private var lastReadAt = 0L
 
@@ -468,5 +486,22 @@ private class ShardThrottle {
         readBefore = true
         lastReadAt = now
         return true
+    }
+
+    /**
+     * Records that the taken read has ended, from which the throttling interval starts.
+     *
+     * If the shard changed during the read, the next read waits for the whole interval.
+     *
+     * @return The delay in nanoseconds until the next read, or -1 if none is pending.
+     */
+    @Synchronized
+    fun readEnded(now: Long, intervalNanos: Long): Long {
+        lastReadAt = now
+        if (!pending) {
+            return -1
+        }
+        readAt = now + intervalNanos
+        return intervalNanos
     }
 }
