@@ -31,6 +31,7 @@ import io.spine.server.delivery.WorkerId;
 import kotlin.uuid.Uuid;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.function.Function;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -204,6 +205,43 @@ public final class DeliveryShardRegistry implements WithLogging {
             }
         }
         return result.build();
+    }
+
+    /**
+     * Tells how soon a worker that does not hold the shard can pick it up.
+     *
+     * <p>The answer follows the same rules as {@link #pickUp(ShardIndex, WorkerId) pickUp()}:
+     *
+     * <ul>
+     *     <li>If no worker holds the shard, or its session is stale, the shard is free now, and
+     *     the time is zero.
+     *     <li>If the session can become stale, the time is what remains until then.
+     *     <li>If sessions never become stale, the shard is not free until its worker releases
+     *     it, so there is no time to return.
+     * </ul>
+     *
+     * <p>The shard may become free earlier, if its worker releases it, or later, if the worker
+     * renews its session.
+     *
+     * @param session
+     *         the session record of the shard, or {@code null} if there is none
+     * @param now
+     *         the current time
+     * @return the time after which the shard is free, or an empty {@code Optional} if only
+     *         a release can free it
+     */
+    public Optional<Duration> timeUntilFree(@Nullable ShardSessionRecord session, Timestamp now) {
+        checkNotNull(now);
+        if (session == null || !hasWorker(session) || isStale(session, now)) {
+            return Optional.of(Durations.ZERO);
+        }
+        if (!sessionsExpire()) {
+            return Optional.empty();
+        }
+        var elapsed = between(session.getWhenLastPicked(), now);
+        var remaining = Durations.subtract(processingTimeout, elapsed);
+        // A session becomes stale strictly after the timeout.
+        return Optional.of(Durations.add(remaining, Durations.fromNanos(1)));
     }
 
     /**
@@ -462,11 +500,18 @@ public final class DeliveryShardRegistry implements WithLogging {
      * started, and the timeout is set.
      */
     private boolean isStale(ShardSessionRecord session, Timestamp now) {
-        if (processingTimeout.getSeconds() == 0) {
+        if (!sessionsExpire()) {
             return false;
         }
         var elapsed = between(session.getWhenLastPicked(), now);
         return compare(elapsed, processingTimeout) > 0;
+    }
+
+    /**
+     * Tells whether a session becomes stale with time.
+     */
+    private boolean sessionsExpire() {
+        return processingTimeout.getSeconds() != 0;
     }
 
     /**

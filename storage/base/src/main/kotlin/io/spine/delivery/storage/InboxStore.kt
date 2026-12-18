@@ -84,6 +84,21 @@ public interface InboxStore : AutoCloseable {
     public fun newestToDeliver(shard: ShardIndex): InboxMessage?
 
     /**
+     * Returns those of the given shards that hold at least one message in the `TO_DELIVER`
+     * status.
+     *
+     * Does not read the messages.
+     */
+    public fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex>
+
+    /**
+     * Returns every shard that holds at least one message in the `TO_DELIVER` status.
+     *
+     * Does not read the messages.
+     */
+    public fun shardsToDeliver(): Set<ShardIndex>
+
+    /**
      * Returns the number of messages in the shard.
      */
     public fun count(shard: ShardIndex): Int

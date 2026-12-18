@@ -15,7 +15,8 @@ artifacts get the desired IDs (see the root `settings.gradle.kts`):
 
 The remaining modules are not published:
 
-- [`demo`](demo) — a demo "Greeter" Spine application exercising the client.
+- [`demo`](demo) — a demo "Greeter" Spine application exercising the client. Its
+  `integration`-tagged test needs the same server image as the tests below.
 - [`integration-test`](integration-test) — Testcontainers-based distributed
   tests; tagged `integration`. They run against the Delivery server image which
   `./gradlew :delivery-server-cloud-run:jibDockerBuild` builds from the working

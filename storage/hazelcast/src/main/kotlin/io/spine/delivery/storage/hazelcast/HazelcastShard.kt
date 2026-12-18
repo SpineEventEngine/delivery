@@ -85,7 +85,12 @@ internal enum class ClassId(val id: Int) {
     /**
      * The processor that counts messages, [CountMessages].
      */
-    COUNT(7);
+    COUNT(7),
+
+    /**
+     * The processor that tells whether there are messages to deliver, [HasToDeliver].
+     */
+    HAS_TO_DELIVER(8);
 
     companion object {
 
@@ -117,6 +122,7 @@ internal class DeliverySerializableFactory : DataSerializableFactory {
         ClassId.PAGE -> ReadPage()
         ClassId.NEWEST -> FindNewestToDeliver()
         ClassId.COUNT -> CountMessages()
+        ClassId.HAS_TO_DELIVER -> HasToDeliver()
         null -> throw IllegalArgumentException("Unknown class ID: $typeId.")
     }
 }

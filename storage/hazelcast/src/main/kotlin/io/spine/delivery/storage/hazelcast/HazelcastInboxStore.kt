@@ -110,6 +110,28 @@ public class HazelcastInboxStore internal constructor(
         map.executeOnKey(shard.tag(), FindNewestToDeliver())?.let(::parseMessage)
 
     /**
+     * Checks the shards with [HasToDeliver] processors, which run on the owners of all
+     * the shards at once.
+     */
+    override fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex> {
+        if (shards.isEmpty()) {
+            return emptySet()
+        }
+        val found = map.executeOnKeys(shards.mapTo(HashSet()) { it.tag() }, HasToDeliver())
+        return shards.filterTo(HashSet()) { found[it.tag()] == true }
+    }
+
+    /**
+     * Checks the shards with [HasToDeliver] processors, which run on every entry of
+     * the map.
+     */
+    override fun shardsToDeliver(): Set<ShardIndex> =
+        map.executeOnEntries(HasToDeliver())
+            .filterValues { it == true }
+            .keys
+            .mapTo(HashSet(), ::shardOf)
+
+    /**
      * Counts the messages with a [CountMessages] processor.
      */
     override fun count(shard: ShardIndex): Int =

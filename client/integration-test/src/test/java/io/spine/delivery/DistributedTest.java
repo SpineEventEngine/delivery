@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.spine.util.Exceptions.newIllegalStateException;
@@ -109,6 +110,8 @@ abstract class DistributedTest {
                 .withLogConsumer(new Slf4jLogConsumer(LOGGER).withPrefix(logOutputPrefix))
                 .withNetwork(network)
                 .withEnv("USE_HAZELCAST", "true")
+                // Longer than any test, so that no test takes a reminder for another notice.
+                .withEnv("WORK_REMINDER_SECONDS", "3600")
                 .withCreateContainerCmdModifier(m -> {
                     var config = m.getHostConfig()
                                   .withCapAdd(Capability.NET_ADMIN);
@@ -235,6 +238,25 @@ abstract class DistributedTest {
     protected static Stream<Arguments> clients() {
         return Stream.generate(() -> Arguments.of(randomClientSupplier(), randomClientSupplier()))
                      .limit(EACH_TEST_ITERATIONS_COUNT);
+    }
+
+    /**
+     * Returns a {@code Stream} of {@code Arguments} that contains 2 {@code DeliveryClient}s
+     * connected to different servers, with each server coming first once.
+     */
+    protected static Stream<Arguments> clientsOfDifferentServers() {
+        return IntStream.range(0, servers.size())
+                        .mapToObj(i -> Arguments.of(
+                                clientSupplier(i),
+                                clientSupplier((i + 1) % servers.size())
+                        ));
+    }
+
+    /**
+     * Returns a {@code Supplier} of the clients connected to the server with the given index.
+     */
+    private static Supplier<DeliveryClient> clientSupplier(int server) {
+        return () -> clientFor(servers.get(server));
     }
 
     /**

@@ -22,8 +22,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Consumer
 
 /**
- * An inbox store that counts the reads of message counts, can fail them, and can miss
+ * An inbox store that counts the reads of the states of shards, can fail them, and can miss
  * changes, as a store shared by several processes does.
+ *
+ * The state of a shard is the number of its messages, or whether it has messages to deliver.
  *
  * @param delegate The store that keeps the messages.
  */
@@ -32,22 +34,22 @@ internal class ObservedInboxStore(
 ) : InboxStore by delegate {
 
     /**
-     * The number of reads of the counts of given shards, failed ones included.
+     * The number of reads of the states of given shards, failed ones included.
      */
     val shardReads = AtomicInteger()
 
     /**
-     * The number of reads of the counts of all shards, failed ones included.
+     * The number of reads of the states of all shards, failed ones included.
      */
     val allReads = AtomicInteger()
 
     /**
-     * The number of the next reads of the counts of given shards that fail.
+     * The number of the next reads of the states of given shards that fail.
      */
     val failingShardReads = AtomicInteger()
 
     /**
-     * The number of the next reads of the counts of all shards that fail.
+     * The number of the next reads of the states of all shards that fail.
      */
     val failingAllReads = AtomicInteger()
 
@@ -84,6 +86,32 @@ internal class ObservedInboxStore(
         allReads.incrementAndGet()
         failIfAsked(failingAllReads)
         return delegate.counts()
+    }
+
+    /**
+     * Called before each search of all the shards with messages to deliver.
+     */
+    @Volatile
+    var beforeAllRead: () -> Unit = {}
+
+    /**
+     * Called before each search of the given shards with messages to deliver.
+     */
+    @Volatile
+    var beforeShardRead: () -> Unit = {}
+
+    override fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex> {
+        shardReads.incrementAndGet()
+        beforeShardRead()
+        failIfAsked(failingShardReads)
+        return delegate.shardsToDeliver(shards)
+    }
+
+    override fun shardsToDeliver(): Set<ShardIndex> {
+        allReads.incrementAndGet()
+        beforeAllRead()
+        failIfAsked(failingAllReads)
+        return delegate.shardsToDeliver()
     }
 
     /**

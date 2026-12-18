@@ -358,6 +358,42 @@ internal class DeliveryShardRegistrySpec {
         }
     }
 
+    @Test
+    fun `tell that a shard without a worker is free now`() {
+        val now = Time.currentTime()
+        registry.pickUp(first, worker("w"))
+        registry.releaseShard(first, worker("w"))
+        val released = store.read(first).shouldNotBeNull().record
+
+        registry.timeUntilFree(null, now).get() shouldBe Durations.ZERO
+        registry.timeUntilFree(released, now).get() shouldBe Durations.ZERO
+    }
+
+    @Test
+    fun `tell that only a release frees a shard when sessions do not expire`() {
+        registry.pickUp(first, worker("w"))
+        val held = store.read(first).shouldNotBeNull().record
+
+        registry.timeUntilFree(held, Time.currentTime()).isPresent shouldBe false
+    }
+
+    @Test
+    fun `tell the time after which another worker can pick up the shard`() {
+        val expiring = DeliveryShardRegistry(store, Durations.fromSeconds(10))
+        val start = freezeAt(Time.currentTime())
+        expiring.pickUp(first, worker("w"))
+        val held = store.read(first).shouldNotBeNull().record
+        val later = Timestamps.add(start, Durations.fromSeconds(4))
+
+        val wait = expiring.timeUntilFree(held, later).get()
+
+        wait shouldBe Durations.add(Durations.fromSeconds(6), Durations.fromNanos(1))
+        val freeAt = freezeAt(Timestamps.add(later, wait))
+        expiring.timeUntilFree(held, freeAt).get() shouldBe Durations.ZERO
+        expiring.pickUp(first, worker("another"))
+        store.read(first).shouldNotBeNull().record.worker shouldBe worker("another")
+    }
+
     /**
      * Freezes the current time at the given moment until the end of the test, and returns
      * the moment.

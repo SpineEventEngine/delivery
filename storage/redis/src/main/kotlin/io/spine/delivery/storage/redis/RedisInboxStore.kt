@@ -188,6 +188,35 @@ public class RedisInboxStore internal constructor(
     }
 
     /**
+     * Reads the sizes of the sorted sets of the messages to deliver in one round trip.
+     */
+    override fun shardsToDeliver(shards: Collection<ShardIndex>): Set<ShardIndex> {
+        if (shards.isEmpty()) {
+            return emptySet()
+        }
+        val batch = client.createBatch()
+        val sizes = shards.associateWith {
+            batch.getScoredSortedSet<ByteArray>(pendingKey(it.tag())).sizeAsync()
+        }
+        batch.execute()
+        return sizes.filterValues { it.toCompletableFuture().join() > 0 }.keys
+    }
+
+    /**
+     * Finds the sorted sets of the messages to deliver of all the shards.
+     *
+     * Finding the sets walks every key of the Redis database, as in [counts]. Redis removes
+     * an empty sorted set, so each one that is found lists at least one message.
+     */
+    override fun shardsToDeliver(): Set<ShardIndex> {
+        val scan = KeysScanOptions.defaults()
+            .pattern(PENDING_PATTERN)
+            .chunkSize(SCAN_COUNT)
+        return client.keys.getKeys(scan)
+            .mapTo(HashSet()) { shardOf(tagOfPendingKey(it)) }
+    }
+
+    /**
      * Returns the size of the hash of the messages of the shard.
      */
     override fun count(shard: ShardIndex): Int =

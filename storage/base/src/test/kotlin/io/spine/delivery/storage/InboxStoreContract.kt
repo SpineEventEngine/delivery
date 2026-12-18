@@ -461,6 +461,55 @@ abstract class InboxStoreContract {
     }
 
     @Nested
+    @DisplayName("find the shards with messages to deliver")
+    inner class ShardsToDeliver {
+
+        @Test
+        fun `in an empty store`() {
+            store.shardsToDeliver(listOf(first, second)).shouldBeEmpty()
+            store.shardsToDeliver(emptyList()).shouldBeEmpty()
+            store.shardsToDeliver().shouldBeEmpty()
+        }
+
+        @Test
+        fun `leaving out those with other messages only`() {
+            write(
+                message(first),
+                message(first, status = DELIVERED),
+                message(second, status = DELIVERED),
+                message(third, status = TO_CATCH_UP)
+            )
+
+            store.shardsToDeliver(listOf(first, second, third)) shouldBe setOf(first)
+            store.shardsToDeliver() shouldBe setOf(first)
+        }
+
+        @Test
+        fun `among the given ones only`() {
+            write(message(first), message(second))
+
+            store.shardsToDeliver(listOf(second, third)) shouldBe setOf(second)
+        }
+
+        @Test
+        fun `until the last of the messages is delivered or removed`() {
+            val inFirst = message(first)
+            val inSecond = (1..2).map { message(second, seconds = it.toLong()) }
+            store.write(inSecond + inFirst)
+            store.shardsToDeliver() shouldBe setOf(first, second)
+
+            write(inFirst.withStatus(DELIVERED))
+            store.delete(listOf(inSecond[0].id))
+            store.shardsToDeliver(listOf(first, second)) shouldBe setOf(second)
+            store.shardsToDeliver() shouldBe setOf(second)
+
+            store.delete(listOf(inSecond[1].id))
+            store.shardsToDeliver(listOf(first, second)).shouldBeEmpty()
+            store.shardsToDeliver().shouldBeEmpty()
+        }
+    }
+
+    @Nested
     @DisplayName("count messages")
     inner class Count {
 

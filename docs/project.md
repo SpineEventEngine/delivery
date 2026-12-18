@@ -69,7 +69,8 @@ directories, so that their Maven artifacts get the desired IDs (see
 - `client/client` → `:client:delivery-client` — the client
   implementation talking plain gRPC to the `server`, published as
   `spine-delivery-client`.
-- `client/demo` — a demo "Greeter" Spine application exercising the client.
+- `client/demo` — a demo "Greeter" Spine application exercising the client. Its
+  `integration`-tagged suite runs the nodes of the application against a server.
 - `client/integration-test` — Testcontainers-based tests running several server
   instances; tagged `integration`. Gated on the Delivery server image being
   present locally (see "Docker-backed tests" below).
@@ -84,10 +85,10 @@ keep a Docker-less environment from reporting a misleading "tests passed":
 
 - `checkDockerAvailable` **fails** the build when Docker is missing for a module
   listed in `dockerDependentModules()` (`redis`, `delivery-client`,
-  `integration-test`). The sole exemption is a CI runner setting
+  `integration-test`, `demo`). The sole exemption is a CI runner setting
   `WINDOWS_CI_NO_DOCKER`, which cannot launch Linux containers.
 - The `Test` tasks of the image-dependent modules (`delivery-client`,
-  `integration-test`) depend on `:delivery-server-cloud-run:jibDockerBuild`, so the
+  `integration-test`, `demo`) depend on `:delivery-server-cloud-run:jibDockerBuild`, so the
   `integration`-tagged suites always run the server built from the working tree,
   locally and on CI alike (a runner setting `WINDOWS_CI_NO_DOCKER` gets no image
   build wired in, and its suites skip themselves). The image ID which Jib records
@@ -118,8 +119,15 @@ keep a Docker-less environment from reporting a misleading "tests passed":
   `Build containers` checks on every pull request that it still builds. All server
   configuration is available through environment variables (`PORT`, `USE_REDIS`,
   `REDIS_HOST`, `USE_HAZELCAST`, `MAX_INBOUND_MESSAGE_SIZE`,
-  `SHARD_PROCESSING_TIMEOUT`, `SHARD_UPDATES_INTERVAL_MILLIS`, …). A new setting
-  must be optional, with a default that keeps the server working without it.
+  `SHARD_PROCESSING_TIMEOUT`, `SHARD_UPDATES_INTERVAL_MILLIS`,
+  `WORK_REMINDER_SECONDS`, …). A new setting must be optional, with a default that
+  keeps the server working without it.
+- **One contract with SpineTS**: `ShardObservingService` has the same names and field
+  numbers in the [SpineTS][spine-ts] Delivery server, so the clients of either platform
+  work with either server. Change it in both repositories. The behavior differs in one
+  point for now: this server also sends a notice when a session exceeds
+  `SHARD_PROCESSING_TIMEOUT`, while a SpineTS server does not announce such a shard
+  until the session is released.
 - **Versioning** follows the Spine SDK policy; the published version lives in
   `version.gradle.kts` as `versionToPublish`.
 
@@ -131,3 +139,5 @@ keep a Docker-less environment from reporting a misleading "tests passed":
 
 Read [`.agents/guidelines/jvm-project.md`](../.agents/guidelines/jvm-project.md) for build stack,
 coding style, tests, and versioning.
+
+[spine-ts]: https://github.com/SpineEventEngine/spine-ts
