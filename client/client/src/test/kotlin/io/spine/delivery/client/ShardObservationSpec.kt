@@ -37,10 +37,15 @@ import io.spine.server.delivery.DeliveryStrategy.newIndex
 import io.spine.server.delivery.ShardIndex
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.NANOSECONDS
 import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -243,17 +248,45 @@ internal class ShardObservationSpec {
     }
 
     @Test
-    fun `making no calls after its channel is shut down`() {
+    fun `until its channel is shut down, even if the common pool is busy`() {
         val channel = BasicChannel(channelToServer())
         DeliveryClient.create(channel).observeAvailableShards { passed.add(it) }
-        // The delays before these streams add up to 300 ms, and the next one is 400 ms.
-        repeat(3) { service.nextStream().onCompleted() }
-        Thread.sleep(100) // Lets the client learn that the last stream ended.
+        val stream = service.nextStream()
+        val busy = CommonPoolLoad.start()
+        try {
+            channel.shutdown()
 
-        channel.shutdown()
-        Thread.sleep(1_500)
+            channel.awaitTermination(3, SECONDS) shouldBe true
+            stream.awaitCancelled()
+        } finally {
+            busy.stop()
+        }
+    }
 
-        channel.calls.get() shouldBe 3
+    @Test
+    fun `making no calls after its channel is shut down`() {
+        val channel = BasicChannel(channelToServer())
+        val scheduler = ManualRetries()
+        val closed = CountDownLatch(1)
+        try {
+            ReconnectingObservation(
+                channel = channel,
+                onAvailable = { passed.add(it) },
+                onClosed = { closed.countDown() },
+                scheduler = scheduler
+            ).open()
+            service.nextStream().onCompleted()
+            val retry = scheduler.nextRetry()
+
+            channel.shutdown()
+            retry.run()
+
+            channel.calls.get() shouldBe 1
+            closed.count shouldBe 0
+        } finally {
+            scheduler.shutdownNow()
+            channel.shutdownNow()
+        }
     }
 
     @Test
@@ -398,6 +431,61 @@ private class BasicChannel(private val delegate: ManagedChannel) : ManagedChanne
 
     override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
         delegate.awaitTermination(timeout, unit)
+}
+
+/**
+ * A scheduler that runs the attempts to open the stream again only when the test asks,
+ * and the checks of the channel as usual.
+ */
+private class ManualRetries : ScheduledThreadPoolExecutor(1) {
+
+    private val retries = LinkedBlockingQueue<Runnable>()
+
+    override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> {
+        retries.add(command)
+        return super.schedule({ }, 0, NANOSECONDS)
+    }
+
+    /**
+     * Returns the next attempt to open the stream, waiting for the client to schedule it.
+     */
+    fun nextRetry(): Runnable =
+        checkNotNull(retries.poll(10, SECONDS)) { "The client scheduled no retry." }
+}
+
+/**
+ * Tasks that occupy every thread of the common pool, as a busy application could.
+ */
+private class CommonPoolLoad private constructor() {
+
+    private val stopped = AtomicBoolean()
+
+    /**
+     * Stops the tasks.
+     */
+    fun stop() = stopped.set(true)
+
+    companion object {
+
+        /**
+         * Starts the tasks, and waits until each of them runs.
+         */
+        fun start(): CommonPoolLoad {
+            val load = CommonPoolLoad()
+            val threads = ForkJoinPool.getCommonPoolParallelism()
+            val running = CountDownLatch(threads)
+            repeat(threads) {
+                ForkJoinPool.commonPool().execute {
+                    running.countDown()
+                    while (!load.stopped.get()) {
+                        Thread.sleep(10)
+                    }
+                }
+            }
+            running.await(10, SECONDS) shouldBe true
+            return load
+        }
+    }
 }
 
 /**

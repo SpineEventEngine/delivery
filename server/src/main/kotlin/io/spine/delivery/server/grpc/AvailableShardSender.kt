@@ -224,6 +224,10 @@ internal class AvailableShardSender(
      * If the session of a shard has expired since the last check, notifies all the subscribers
      * of the shard, because the check scheduled for that moment does not run after this one.
      *
+     * Each subscriber is sent its notices once all the shards are checked, so a subscriber
+     * that is not ready for them costs no more than the others. The reminders are scheduled
+     * after the notices are sent, so a reminder never comes earlier than its interval.
+     *
      * @param pending The shards that have messages to deliver.
      * @param receivers The subscribers to notify.
      */
@@ -233,6 +237,9 @@ internal class AvailableShardSender(
     ) {
         val records = sessions.read(pending)
         val now = currentTime()
+        val readAt = System.nanoTime()
+        val available = ArrayList<ShardIndex>()
+        val notified = HashSet<Subscriber>()
         for (shard in pending) {
             if (shard == UNSET_INDEX) {
                 continue
@@ -240,15 +247,20 @@ internal class AvailableShardSender(
             val wait = registry.timeUntilFree(records[shard]?.record, now).getOrNull()
             if (wait == Durations.ZERO) {
                 val justExpired = rechecks[shard]?.isReminder == false
-                (if (justExpired) subscribers else receivers).forEach { it.offer(shard) }
-                scheduleReminder(shard)
+                val shardReceivers = if (justExpired) subscribers.toList() else receivers
+                shardReceivers.forEach { it.offer(shard) }
+                notified.addAll(shardReceivers)
+                available.add(shard)
             } else {
                 withdraw(shard)
                 if (wait != null) {
-                    scheduleRecheck(shard, Durations.toNanos(wait), isReminder = false)
+                    val expiresAt = readAt + Durations.toNanos(wait)
+                    scheduleRecheck(shard, expiresAt, isReminder = false)
                 }
             }
         }
+        notified.forEach { it.sendWaiting() }
+        available.forEach(::scheduleReminder)
     }
 
     /**
@@ -265,20 +277,25 @@ internal class AvailableShardSender(
      */
     private fun scheduleReminder(shard: ShardIndex) {
         if (rechecks[shard]?.isReminder != true) {
-            scheduleRecheck(shard, reminderNanos, isReminder = true)
+            scheduleRecheck(shard, System.nanoTime() + reminderNanos, isReminder = true)
         }
     }
 
     /**
-     * Schedules a check of the shard after the given delay, instead of the one scheduled
-     * before.
+     * Schedules a check of the shard at the given time, instead of the one scheduled before.
      *
      * The shard is read together with the changed ones, and read again if the read fails.
      * The read does not wait for the throttling interval, so a change made just before
      * a session expires does not delay the notice. [Subscriber] still throttles the notices.
+     *
+     * @param shard The shard to check.
+     * @param atNanos When to check the shard, by [System.nanoTime]. The time is fixed
+     *   beforehand, so the work done before the check is scheduled does not delay it.
+     * @param isReminder Whether the check repeats the notice of an available shard.
      */
-    private fun scheduleRecheck(shard: ShardIndex, delayNanos: Long, isReminder: Boolean) {
+    private fun scheduleRecheck(shard: ShardIndex, atNanos: Long, isReminder: Boolean) {
         rechecks.remove(shard)?.cancel()
+        val delayNanos = maxOf(atNanos - System.nanoTime(), 0L)
         val task = feed.schedule(delayNanos) {
             rechecks.remove(shard)
             feed.readNow(shard)
@@ -313,7 +330,8 @@ internal class AvailableShardSender(
     /**
      * A subscriber to the notices.
      *
-     * Accessed on the feed thread only, except for [complete].
+     * Accessed on the feed thread only, except for [complete]. The calls of the stream are
+     * synchronized on the subscriber, because gRPC requires that they never overlap.
      *
      * @property observer The response stream of the subscription call.
      */
@@ -333,17 +351,22 @@ internal class AvailableShardSender(
         private val sentAt = HashMap<ShardIndex, Long>()
 
         /**
-         * Whether sending to the subscriber has failed, after which nothing is sent to it.
+         * Whether the stream is completed, or sending to it has failed, after which nothing
+         * is sent to it.
+         *
+         * Written while synchronized on the subscriber.
          */
-        private var failed = false
+        @Volatile
+        private var ended = false
 
         /**
-         * Notifies the subscriber that the shard is available, at once or as soon as
-         * the stream and the throttling allow.
+         * Adds the shard to those to notify the subscriber about.
+         *
+         * The notice is sent by the next [sendWaiting], as soon as the stream and
+         * the throttling allow.
          */
         fun offer(shard: ShardIndex) {
             waiting.add(shard)
-            sendWaiting()
         }
 
         /**
@@ -362,15 +385,17 @@ internal class AvailableShardSender(
          */
         fun sendWaiting() {
             var nextDelay: Long? = null
-            for (shard in waiting.toList()) {
-                if (failed || !observer.isReady) {
+            val shards = waiting.iterator()
+            while (shards.hasNext()) {
+                if (ended || !observer.isReady) {
                     return
                 }
+                val shard = shards.next()
                 val delay = throttlingDelay(shard)
                 if (delay > 0) {
                     nextDelay = minOf(delay, nextDelay ?: delay)
                 } else {
-                    waiting.remove(shard)
+                    shards.remove()
                     send(shard)
                 }
             }
@@ -388,15 +413,19 @@ internal class AvailableShardSender(
         }
 
         /**
-         * Sends the notice. A subscriber that fails to receive it is removed, and its call
-         * is closed.
+         * Sends the notice, unless the stream has ended. A subscriber that fails to receive
+         * the notice is removed, and its call is closed.
          */
+        @Synchronized
         private fun send(shard: ShardIndex) {
+            if (ended) {
+                return
+            }
             try {
                 observer.onNext(noticeOf(shard))
                 sentAt[shard] = System.nanoTime()
             } catch (e: RuntimeException) {
-                failed = true
+                ended = true
                 logger.atWarning().withCause(e).log {
                     "Sending the notice of the shard `${shard.tag()}` failed." +
                             " The subscriber is removed."
@@ -408,9 +437,18 @@ internal class AvailableShardSender(
         }
 
         /**
-         * Completes the stream, after the feed thread has stopped.
+         * Completes the stream, unless it has ended.
+         *
+         * Waits for the notice that is being sent, if any. The feed thread may still send
+         * one if it did not stop in time.
          */
-        fun complete() = closeCall { observer.onCompleted() }
+        @Synchronized
+        fun complete() {
+            if (!ended) {
+                ended = true
+                closeCall { observer.onCompleted() }
+            }
+        }
 
         /**
          * Runs the action that closes the call, unless the call is already closed.

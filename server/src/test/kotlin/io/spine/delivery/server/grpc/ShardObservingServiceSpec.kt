@@ -18,7 +18,8 @@ import com.google.protobuf.Empty
 import com.google.protobuf.util.Durations
 import io.grpc.stub.ClientCallStreamObserver
 import io.grpc.stub.ClientResponseObserver
-import io.kotest.matchers.longs.shouldBeLessThan
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.spine.delivery.ShardObservingServiceGrpc
@@ -104,19 +105,27 @@ internal class ShardObservingServiceSpec : WithApp() {
 
     @Test
     fun `repeat the notice with the given interval`() {
+        val interval = Duration.ofMillis(300)
         val inbox = InMemoryInboxStore()
         inbox.write(listOf(message(shard)))
         val service = ShardObservingService(
             inbox = inbox,
             sessions = InMemoryShardSessionStore(),
             processingTimeout = Durations.ZERO,
-            reminderInterval = Duration.ofMillis(300)
+            reminderInterval = interval
         )
         service.use {
             val observer = NoticeObserver()
             it.observeAll(Empty.getDefaultInstance(), observer)
 
-            repeat(3) { observer.next() shouldBe shard }
+            val notices = List(3) { observer.nextNotice() }
+
+            notices.forEach { notice -> notice.shard shouldBe shard }
+            notices.zipWithNext { earlier, later ->
+                val gap = later.timeSince(earlier)
+                gap shouldBeGreaterThanOrEqualTo interval
+                gap shouldBeLessThan interval.multipliedBy(2)
+            }
         }
     }
 

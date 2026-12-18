@@ -22,6 +22,7 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.fail
 
@@ -51,6 +52,23 @@ internal class NoticeObserver(
      */
     val closures = AtomicInteger()
 
+    /**
+     * How many times the server closed the stream while sending a notice, which gRPC forbids.
+     */
+    val overlaps = AtomicInteger()
+
+    /**
+     * Whether the server is sending a notice now.
+     */
+    private val receiving = AtomicBoolean()
+
+    /**
+     * Called on the thread of the server each time it sends a notice, before the notice
+     * is recorded.
+     */
+    @Volatile
+    var beforeNotice: () -> Unit = {}
+
     @Volatile
     private var ready = ready
 
@@ -68,8 +86,14 @@ internal class NoticeObserver(
         private set
 
     override fun onNext(value: ShardedWorkAvailable) {
-        check(!failing) { "The subscriber is gone." }
-        notices.add(Notice(value.shard, sentAt = System.nanoTime()))
+        receiving.set(true)
+        try {
+            check(!failing) { "The subscriber is gone." }
+            beforeNotice()
+            notices.add(Notice(value.shard, sentAt = System.nanoTime()))
+        } finally {
+            receiving.set(false)
+        }
     }
 
     override fun onError(t: Throwable) {
@@ -83,6 +107,9 @@ internal class NoticeObserver(
      * Records that the stream is closed.
      */
     private fun close() {
+        if (receiving.get()) {
+            overlaps.incrementAndGet()
+        }
         closures.incrementAndGet()
         closed.countDown()
     }

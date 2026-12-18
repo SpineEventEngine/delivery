@@ -42,7 +42,12 @@ import io.spine.server.delivery.InboxMessageStatus.DELIVERED
 import io.spine.server.delivery.ShardIndex
 import io.spine.server.delivery.WorkerId
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 import kotlin.uuid.Uuid
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -290,6 +295,36 @@ internal class AvailableShardSenderSpec {
             write(first)
 
             observer.next() shouldBe first
+        }
+
+        @Test
+        fun `reading again only after a delay from a failure that took long`() {
+            // The first retry waits for the throttling interval, which is longer than
+            // the shortest delay.
+            val retryDelay = Duration.ofMillis(200)
+            val observer = sender(throttling = retryDelay).following()
+            observer.expectNone()
+            val failing = CountDownLatch(1)
+            val failedAt = AtomicLong()
+            val nextReadAt = LinkedBlockingQueue<Long>()
+            inbox.beforeShardRead = {
+                if (failing.count > 0) {
+                    failing.countDown()
+                    Thread.sleep(retryDelay.toMillis() + 100)
+                    failedAt.set(System.nanoTime())
+                } else {
+                    nextReadAt.add(System.nanoTime())
+                }
+            }
+            inbox.failingShardReads.set(1)
+            write(first)
+            failing.await(10, SECONDS) shouldBe true
+
+            write(second) // Its read waits for the failing one to end.
+
+            setOf(observer.next(), observer.next()) shouldBe setOf(first, second)
+            val nextRead = nextReadAt.poll(10, SECONDS).shouldNotBeNull()
+            Duration.ofNanos(nextRead - failedAt.get()) shouldBeGreaterThanOrEqualTo retryDelay
         }
 
         @Test
@@ -559,6 +594,34 @@ internal class AvailableShardSenderSpec {
         }
 
         @Test
+        fun `by completing its stream after the notice being sent, if the thread does not stop`() {
+            val sender = sender()
+            val observer = sender.following()
+            observer.expectNone()
+            val sending = CountDownLatch(1)
+            val proceed = CountDownLatch(1)
+            observer.beforeNotice = {
+                sending.countDown()
+                proceed.awaitIgnoringInterrupts()
+            }
+            write(first)
+            sending.await(10, SECONDS) shouldBe true
+
+            // An interrupted thread does not wait for the sending thread to stop.
+            val closing = thread {
+                Thread.currentThread().interrupt()
+                sender.close()
+            }
+            closing.join(500)
+            proceed.countDown()
+
+            closing.join(10_000)
+            observer.awaitClosed()
+            observer.overlaps.get() shouldBe 0
+            observer.closures.get() shouldBe 1
+        }
+
+        @Test
         fun `by rejecting it after being closed`() {
             val sender = sender()
             sender.close()
@@ -613,6 +676,24 @@ internal class AvailableShardSenderSpec {
             Thread.sleep(10)
         }
         get() shouldBeGreaterThanOrEqual count
+    }
+
+    /**
+     * Waits until the latch opens, ignoring the interrupts, as a stream that does not support
+     * them would.
+     */
+    private fun CountDownLatch.awaitIgnoringInterrupts() {
+        var interrupted = false
+        while (count > 0) {
+            try {
+                await()
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     @Test

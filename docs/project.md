@@ -122,9 +122,12 @@ keep a Docker-less environment from reporting a misleading "tests passed":
   `SHARD_PROCESSING_TIMEOUT`, `SHARD_UPDATES_INTERVAL_MILLIS`,
   `WORK_REMINDER_SECONDS`, …). A new setting must be optional, with a default that
   keeps the server working without it.
-- **One contract with SpineTS**: `ShardObservingService` has the same names, field
-  numbers, and behavior in the [SpineTS][spine-ts] Delivery server, so the clients of
-  either platform work with either server. Change it in both repositories.
+- **One contract with SpineTS**: `ShardObservingService` has the same names and field
+  numbers in the [SpineTS][spine-ts] Delivery server, so the clients of either platform
+  work with either server. Change it in both repositories. The behavior differs in one
+  point for now: this server also sends a notice when a session exceeds
+  `SHARD_PROCESSING_TIMEOUT`, while a SpineTS server does not announce such a shard
+  until the session is released.
 - **Versioning** follows the Spine SDK policy; the published version lives in
   `version.gradle.kts` as `versionToPublish`.
 

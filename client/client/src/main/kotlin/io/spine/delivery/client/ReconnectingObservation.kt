@@ -24,8 +24,11 @@ import io.spine.delivery.ShardedWorkAvailable
 import io.spine.logging.WithLogging
 import io.spine.server.delivery.ShardIndex
 import java.time.Duration
-import java.util.concurrent.CompletableFuture.delayedExecutor
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 
@@ -50,11 +53,14 @@ import java.util.function.Consumer
  * @param channel The channel to the Delivery server.
  * @param onAvailable The listener of the available shards.
  * @param onClosed Called once, when the observation is closed or ends by itself.
+ * @param scheduler Runs the checks of the channel and opens the streams again. Its tasks
+ *   must not wait for other work, or the checks would be late.
  */
-internal class ReconnectingObservation(
+internal class ReconnectingObservation @JvmOverloads constructor(
     private val channel: ManagedChannel,
     private val onAvailable: Consumer<ShardIndex>,
-    private val onClosed: Consumer<ShardObservation>
+    private val onClosed: Consumer<ShardObservation>,
+    private val scheduler: ScheduledExecutorService = SCHEDULER
 ) : ShardObservation, WithLogging {
 
     /**
@@ -76,6 +82,12 @@ internal class ReconnectingObservation(
      */
     @Volatile
     private var delay = MIN_DELAY
+
+    /**
+     * The checks of the channel, or `null` before they are scheduled.
+     */
+    @Volatile
+    private var channelChecks: Future<*>? = null
 
     /**
      * Starts the observation.
@@ -101,11 +113,31 @@ internal class ReconnectingObservation(
      * that, and the channel would keep a closed observation until its state changes.
      */
     private fun watchChannel() {
-        if (hasEnded()) {
-            return
+        val interval = CHANNEL_CHECK_INTERVAL.toMillis()
+        channelChecks = scheduler.scheduleWithFixedDelay(
+            ::checkChannel, interval, interval, MILLISECONDS
+        )
+        // The observation may have ended before the checks were scheduled.
+        if (context.isCancelled) {
+            stopChecks()
         }
-        delayedExecutor(CHANNEL_CHECK_INTERVAL.toMillis(), MILLISECONDS)
-            .execute(::watchChannel)
+    }
+
+    /**
+     * Ends the observation if the channel is shut down, and stops the checks once
+     * the observation has ended.
+     */
+    private fun checkChannel() {
+        if (hasEnded()) {
+            stopChecks()
+        }
+    }
+
+    /**
+     * Cancels the checks of the channel, if they are scheduled.
+     */
+    private fun stopChecks() {
+        channelChecks?.cancel(false)
     }
 
     /**
@@ -129,6 +161,7 @@ internal class ReconnectingObservation(
 
     override fun close() {
         if (context.cancel(null)) {
+            stopChecks()
             onClosed.accept(this)
         }
     }
@@ -156,7 +189,7 @@ internal class ReconnectingObservation(
                     " (${status.code}: ${status.details()})." +
                     " Opening it again in ${current.toMillis()} ms."
         }
-        delayedExecutor(current.toMillis(), MILLISECONDS).execute(::reopen)
+        scheduler.schedule(::reopen, current.toMillis(), MILLISECONDS)
     }
 
     /**
@@ -241,6 +274,27 @@ internal class ReconnectingObservation(
  */
 private fun Status.details(): String =
     description ?: cause?.toString() ?: "no details"
+
+/**
+ * Runs the tasks of all the observations that use no scheduler of their own.
+ *
+ * None of the tasks waits for other work, so a busy application cannot delay
+ * the checks of the channels, as it could delay the tasks of a shared pool.
+ * The thread stops when it has had nothing to do for a while.
+ */
+private val SCHEDULER: ScheduledExecutorService =
+    ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "delivery-shard-observations").apply { isDaemon = true }
+    }.apply {
+        removeOnCancelPolicy = true
+        setKeepAliveTime(SCHEDULER_KEEP_ALIVE_SECONDS, SECONDS)
+        allowCoreThreadTimeOut(true)
+    }
+
+/**
+ * How long the thread of the [SCHEDULER] waits for a task before it stops.
+ */
+private const val SCHEDULER_KEEP_ALIVE_SECONDS = 10L
 
 /**
  * The time between two checks of whether the channel is shut down.

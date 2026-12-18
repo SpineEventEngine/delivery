@@ -61,6 +61,11 @@ import kotlin.math.min
  *
  * When the reader fails to read the stores, it is called again after a delay that grows with
  * each failure. All the reads wait for that delay, so a failing store is not loaded.
+ * The delay counts from the failure, however long the failing read took.
+ *
+ * The reads that wait run in turn when the delay ends, in the order in which they began to
+ * wait. A read that fails again waits behind the others, so it cannot keep them from being
+ * tried.
  *
  * @param threadName The name of the feed thread.
  * @param inbox The store of the inbox messages.
@@ -127,6 +132,29 @@ internal class ShardChangeFeed(
      * Doubles after each failure, up to [maxRetryNanos]. Accessed on the feed thread only.
      */
     private var retryDelay = 0L
+
+    /**
+     * The reads that wait for the delay after a failure, in the order in which they are to
+     * be tried.
+     *
+     * Accessed on the feed thread only.
+     */
+    private val delayedReads = ArrayDeque<() -> Unit>()
+
+    /**
+     * Whether a run of [runDelayedReads] is scheduled.
+     *
+     * Accessed on the feed thread only.
+     */
+    private var delayedReadsScheduled = false
+
+    /**
+     * Whether [readReadyShards] is among the [delayedReads]. As it reads all the shards
+     * that are ready, it needs to wait there only once.
+     *
+     * Accessed on the feed thread only.
+     */
+    private var shardReadDelayed = false
 
     /**
      * The subscriptions of the feed to the changes of the stores.
@@ -267,9 +295,8 @@ internal class ShardChangeFeed(
      */
     private fun readReadyShards() {
         val now = System.nanoTime()
-        val wait = retryWait(now)
-        if (wait > 0) {
-            scheduleReading(wait)
+        if (retryWait(now) > 0) {
+            delayShardRead()
             return
         }
         val ready = ArrayList<ShardIndex>()
@@ -290,7 +317,21 @@ internal class ShardChangeFeed(
                 "Reading the state of ${ready.size} shards failed. It will be read again."
             }
             ready.forEach { throttles.getValue(it).makeReady(now) }
-            scheduleReading(readFailed(now))
+            readFailed()
+            delayShardRead()
+        }
+    }
+
+    /**
+     * Makes [readReadyShards] wait for the delay after a failure, unless it already waits.
+     */
+    private fun delayShardRead() {
+        if (!shardReadDelayed) {
+            shardReadDelayed = true
+            delay {
+                shardReadDelayed = false
+                readReadyShards()
+            }
         }
     }
 
@@ -313,10 +354,8 @@ internal class ShardChangeFeed(
      * schedules it again if it fails or has to wait.
      */
     private fun tryReading(subject: String, action: () -> Boolean) {
-        val now = System.nanoTime()
-        val wait = retryWait(now)
-        if (wait > 0) {
-            schedule(wait) { tryReading(subject, action) }
+        if (retryWait(System.nanoTime()) > 0) {
+            delay { tryReading(subject, action) }
             return
         }
         try {
@@ -327,7 +366,41 @@ internal class ShardChangeFeed(
             logger.atWarning().withCause(e).log {
                 "Reading $subject failed. It will be repeated."
             }
-            schedule(readFailed(now)) { tryReading(subject, action) }
+            readFailed()
+            delay { tryReading(subject, action) }
+        }
+    }
+
+    /**
+     * Adds the read to those that wait for the delay after a failure.
+     */
+    private fun delay(read: () -> Unit) {
+        delayedReads.addLast(read)
+        scheduleDelayedReads()
+    }
+
+    /**
+     * Schedules a run of [runDelayedReads] for the end of the delay, unless one is
+     * already scheduled.
+     */
+    private fun scheduleDelayedReads() {
+        if (!delayedReadsScheduled) {
+            delayedReadsScheduled = true
+            schedule(retryWait(System.nanoTime())) { runDelayedReads() }
+        }
+    }
+
+    /**
+     * Runs the delayed reads in turn, until they all have run, or one of them fails and
+     * the rest have to wait again.
+     */
+    private fun runDelayedReads() {
+        delayedReadsScheduled = false
+        while (delayedReads.isNotEmpty() && retryWait(System.nanoTime()) == 0L) {
+            logFailures(delayedReads.removeFirst())
+        }
+        if (delayedReads.isNotEmpty()) {
+            scheduleDelayedReads()
         }
     }
 
@@ -339,12 +412,14 @@ internal class ShardChangeFeed(
         if (retryDelay == 0L) 0L else max(retryAt - now, 0L)
 
     /**
-     * Records a failed read, and returns the delay in nanoseconds before the next attempt.
+     * Records a failed read, after which the reads wait for the next delay.
+     *
+     * The delay counts from now, when the failure is known, so even a read that takes longer
+     * than the delay to fail makes the next reads wait.
      */
-    private fun readFailed(now: Long): Long {
+    private fun readFailed() {
         retryDelay = if (retryDelay == 0L) minRetryNanos else min(retryDelay * 2, maxRetryNanos)
-        retryAt = now + retryDelay
-        return retryDelay
+        retryAt = System.nanoTime() + retryDelay
     }
 
     /**
