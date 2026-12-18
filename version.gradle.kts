@@ -15,4 +15,4 @@
 /**
  * The version of the application.
  */
-extra.set("versionToPublish", "0.26.0")
+extra.set("versionToPublish", "2.0.0-M1")
