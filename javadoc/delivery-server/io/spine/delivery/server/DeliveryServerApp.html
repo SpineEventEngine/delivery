@@ -1,7 +1,7 @@
 <!DOCTYPE HTML>
 <!-- NewPage -->
 <html lang="en"><head>
-    <title>DeliveryServerApp 0.25.0 API </title>
+    <title>DeliveryServerApp 0.26.0 API </title>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="dc.created" content="2020-03-25">
     <link rel="stylesheet" type="text/css" href="../../../../stylesheet.css" title="Style">
@@ -120,7 +120,7 @@ var pathtoroot = "../../../../";
 public final class <span class="typeNameLabel"><a href=DeliveryServerApp.html>DeliveryServerApp</a></span>
  implements WithLogging
                     </pre>
-                    <div class="block"><p>The Delivery server: exposes <a href=grpc/InboxService.html>InboxService</a>, <a href=grpc/ShardService.html>ShardService</a>, <a href=grpc/AdminService.html>AdminService</a>, and <a href=grpc/HealthService.html>HealthService</a> via gRPC. </p><p>The services keep their data in the stores that the environment variables choose: in memory by default, in Redis if <code>USE_REDIS</code> and <code>REDIS_HOST</code> are set, or in a Hazelcast cluster if <code>USE_HAZELCAST</code> is set.</p></div>
+                    <div class="block"><p>The Delivery server: exposes <a href=grpc/InboxService.html>InboxService</a>, <a href=grpc/ShardService.html>ShardService</a>, <a href=grpc/ShardObservingService.html>ShardObservingService</a>, <a href=grpc/AdminService.html>AdminService</a>, and <a href=grpc/HealthService.html>HealthService</a> via gRPC. </p><p>The services keep their data in the stores that the environment variables choose: in memory by default, in Redis if <code>USE_REDIS</code> and <code>REDIS_HOST</code> are set, or in a Hazelcast cluster if <code>USE_HAZELCAST</code> is set.</p></div>
 
                     <dl>
 

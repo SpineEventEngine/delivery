@@ -1,7 +1,7 @@
 <!DOCTYPE HTML>
 <!-- NewPage -->
 <html lang="en"><head>
-    <title>DeliveryShardRegistry 0.25.0 API </title>
+    <title>DeliveryShardRegistry 0.26.0 API </title>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="dc.created" content="2020-03-25">
     <link rel="stylesheet" type="text/css" href="../../../../stylesheet.css" title="Style">
@@ -278,6 +278,14 @@ public final class <span class="typeNameLabel"><a href=DeliveryShardRegistry.htm
                                             <td class="colLast">Clears up the recorded <code>WorkerId</code>s from the session records if there was no activity for longer than the passed <code>inactivityPeriod</code>.</td>
                                         </tr>
                                         
+                                        <tr id="i3" class="rowColor">
+                                            <td class="colFirst"><code><a href=https://cr.openjdk.org/~iris/se/17/latestSpec/api/java.base/java/util/Optional.html>Optional</a>&lt;Duration&gt;</code>
+                                            </td>
+                                            <th class="colSecond" scope="row"><code><a href=DeliveryShardRegistry.html#timeUntilFree(io.spine.server.delivery.ShardSessionRecord,com.google.protobuf.Timestamp)>timeUntilFree</a>(@Nullable() ShardSessionRecord session, Timestamp now) </code>
+                                            </th>
+                                            <td class="colLast">Tells how soon a worker that does not hold the shard can pick it up.</td>
+                                        </tr>
+                                        
                                         </tbody>
                                     </table>
                                 </div>
@@ -416,7 +424,7 @@ public final class <span class="typeNameLabel"><a href=DeliveryShardRegistry.htm
                                     <!--   -->
                                 </a>
                                 <ul class=
-                                              "blockListLast"
+                                              "blockList"
                                           >
                                     <li class="blockList">
                                         <h4>releaseInactiveSessions</h4>
@@ -430,6 +438,43 @@ public final class <span class="typeNameLabel"><a href=DeliveryShardRegistry.htm
                                         
                                             <dt><span class="returnLabel">Returns:</span></dt>
                                             <dd><p>the released records as they were before the release, each reported by the only call whose write released it</p></dd>
+                                        
+
+                                        
+
+                                        </dl>
+                                    </li>
+                                </ul>
+                                
+                                <a id="timeUntilFree(io.spine.server.delivery.ShardSessionRecord,com.google.protobuf.Timestamp)">
+                                    <!--   -->
+                                </a>
+                                <ul class=
+                                              "blockListLast"
+                                          >
+                                    <li class="blockList">
+                                        <h4>timeUntilFree</h4>
+                                        <pre class="methodSignature"> <a href=https://cr.openjdk.org/~iris/se/17/latestSpec/api/java.base/java/util/Optional.html>Optional</a>&lt;Duration&gt; <a href=DeliveryShardRegistry.html#timeUntilFree(io.spine.server.delivery.ShardSessionRecord,com.google.protobuf.Timestamp)>timeUntilFree</a>(@Nullable() ShardSessionRecord session, Timestamp now)</pre>
+                                        <div class="block"><p>Tells how soon a worker that does not hold the shard can pick it up. </p><p>The answer follows the same rules as <a href=DeliveryShardRegistry.html#pickUp(io.spine.server.delivery.ShardIndex,io.spine.server.delivery.WorkerId)>pickUp()</a>: </p><ul><li>If no worker holds the shard, or its session is stale, the shard is free now, and the time is zero. </li><li>If the session can become stale, the time is what remains until then. </li><li>If sessions never become stale, the shard is not free until its worker releases it, so there is no time to return. </li></ul><p>The shard may become free earlier, if its worker releases it, or later, if the worker renews its session.</p></div>
+
+                                        <dl>
+
+                                        
+                                            <dt><span class="paramLabel">Parameters:</span></dt>
+                                            
+                                            
+                                            <dd><code>session</code> - the session record of the shard, or <code>null</code> if there is none</dd>
+                                            
+                                            
+                                            
+                                            <dd><code>now</code> - the current time</dd>
+                                            
+                                            
+                                        
+
+                                        
+                                            <dt><span class="returnLabel">Returns:</span></dt>
+                                            <dd><p>the time after which the shard is free, or an empty <code>Optional</code> if only a release can free it</p></dd>
                                         
 
                                         

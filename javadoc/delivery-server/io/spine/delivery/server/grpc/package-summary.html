@@ -108,20 +108,18 @@ var pathtoroot = "../../../../../";
     <div class="typeSummary">
 
 <table>
-<caption><span>Class Summary</span><span class="tabEnd">&nbsp;</span></caption>
+<caption><span>Interface Summary</span><span class="tabEnd">&nbsp;</span></caption>
 <tr>
-<th class="colFirst" scope="col">Class</th>
+<th class="colFirst" scope="col">Interface</th>
 <th class="colLast" scope="col">Description</th>
 </tr>
 <tbody>
 
-    <tr class="altColor"><th class="colFirst" scope="row"><a href=InboxService.html>InboxService</a></th><td class="colLast">Acts as a gRPC-wired backend for the io.spine.server.delivery.InboxStorage of the client applications, on top of an InboxStore.</td></tr>
+    <tr class="altColor"><th class="colFirst" scope="row"><a href=HealthAware.html>HealthAware</a></th><td class="colLast">Exposes service health status.</td></tr>
 
-    <tr class="rowColor"><th class="colFirst" scope="row"><a href=AdminService.html>AdminService</a></th><td class="colLast">Allows getting information about the current state of the shards on the message delivery server.</td></tr>
+    <tr class="rowColor"><th class="colFirst" scope="row"><a href=NameAware.html>NameAware</a></th><td class="colLast">A service aware of its canonical gRPC name.</td></tr>
 
-    <tr class="altColor"><th class="colFirst" scope="row"><a href=ShardService.html>ShardService</a></th><td class="colLast">Acts as a gRPC-wired backend for the io.spine.delivery.ShardSessionRegistry.</td></tr>
-
-    <tr class="rowColor"><th class="colFirst" scope="row"><a href=HealthService.html>HealthService</a></th><td class="colLast">Exposes the server and services health statuses.</td></tr>
+    <tr class="altColor"><th class="colFirst" scope="row"><a href=NamedHealthAwareService.html>NamedHealthAwareService</a></th><td class="colLast">A gRPC service aware of its <a href=NameAware.html>name</a> and <a href=HealthAware.html>health</a>.</td></tr>
 </tbody>
 </table>
 
@@ -138,18 +136,22 @@ var pathtoroot = "../../../../../";
     <div class="typeSummary">
 
 <table>
-<caption><span>Interface Summary</span><span class="tabEnd">&nbsp;</span></caption>
+<caption><span>Class Summary</span><span class="tabEnd">&nbsp;</span></caption>
 <tr>
-<th class="colFirst" scope="col">Interface</th>
+<th class="colFirst" scope="col">Class</th>
 <th class="colLast" scope="col">Description</th>
 </tr>
 <tbody>
 
-    <tr class="altColor"><th class="colFirst" scope="row"><a href=HealthAware.html>HealthAware</a></th><td class="colLast">Exposes service health status.</td></tr>
+    <tr class="altColor"><th class="colFirst" scope="row"><a href=ShardService.html>ShardService</a></th><td class="colLast">Acts as a gRPC-wired backend for the io.spine.delivery.ShardSessionRegistry.</td></tr>
 
-    <tr class="rowColor"><th class="colFirst" scope="row"><a href=NamedHealthAwareService.html>NamedHealthAwareService</a></th><td class="colLast">A gRPC service aware of its <a href=NameAware.html>name</a> and <a href=HealthAware.html>health</a>.</td></tr>
+    <tr class="rowColor"><th class="colFirst" scope="row"><a href=HealthService.html>HealthService</a></th><td class="colLast">Exposes the server and services health statuses.</td></tr>
 
-    <tr class="altColor"><th class="colFirst" scope="row"><a href=NameAware.html>NameAware</a></th><td class="colLast">A service aware of its canonical gRPC name.</td></tr>
+    <tr class="altColor"><th class="colFirst" scope="row"><a href=AdminService.html>AdminService</a></th><td class="colLast">Allows getting information about the current state of the shards on the message delivery server.</td></tr>
+
+    <tr class="rowColor"><th class="colFirst" scope="row"><a href=InboxService.html>InboxService</a></th><td class="colLast">Acts as a gRPC-wired backend for the io.spine.server.delivery.InboxStorage of the client applications, on top of an InboxStore.</td></tr>
+
+    <tr class="altColor"><th class="colFirst" scope="row"><a href=ShardObservingService.html>ShardObservingService</a></th><td class="colLast">Tells the application nodes which shards have work that nobody has picked up.</td></tr>
 </tbody>
 </table>
 
