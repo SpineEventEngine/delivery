@@ -45,7 +45,7 @@
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
         <div class="library-version" id="library-version">
-0.25.0        </div>
+0.26.0        </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
                 <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true"
@@ -109,7 +109,7 @@
   <div class="breadcrumbs"><a href="../../../index.html">delivery-server</a><span class="delimiter">/</span><a href="../index.html">io.spine.delivery.server</a><span class="delimiter">/</span><span class="current">DeliveryServerApp</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Delivery</span><wbr></wbr><span>Server</span><wbr></wbr><span><span>App</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":delivery-server/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">DeliveryServerApp</a> : <span data-unresolved-link="io.spine.logging/WithLogging///PointingToDeclaration/">WithLogging</span></div><p class="paragraph">The Delivery server: exposes <a href="../../io.spine.delivery.server.grpc/-inbox-service/index.html">InboxService</a>, <a href="../../io.spine.delivery.server.grpc/-shard-service/index.html">ShardService</a>, <a href="../../io.spine.delivery.server.grpc/-admin-service/index.html">AdminService</a>, and <a href="../../io.spine.delivery.server.grpc/-health-service/index.html">HealthService</a> via gRPC. </p><p class="paragraph">The services keep their data in the stores that the environment variables choose: in memory by default, in Redis if <code class="lang-java">USE_REDIS</code> and <code class="lang-java">REDIS_HOST</code> are set, or in a Hazelcast cluster if <code class="lang-java">USE_HAZELCAST</code> is set.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":delivery-server/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">DeliveryServerApp</a> : <span data-unresolved-link="io.spine.logging/WithLogging///PointingToDeclaration/">WithLogging</span></div><p class="paragraph">The Delivery server: exposes <a href="../../io.spine.delivery.server.grpc/-inbox-service/index.html">InboxService</a>, <a href="../../io.spine.delivery.server.grpc/-shard-service/index.html">ShardService</a>, <a href="../../io.spine.delivery.server.grpc/-shard-observing-service/index.html">ShardObservingService</a>, <a href="../../io.spine.delivery.server.grpc/-admin-service/index.html">AdminService</a>, and <a href="../../io.spine.delivery.server.grpc/-health-service/index.html">HealthService</a> via gRPC. </p><p class="paragraph">The services keep their data in the stores that the environment variables choose: in memory by default, in Redis if <code class="lang-java">USE_REDIS</code> and <code class="lang-java">REDIS_HOST</code> are set, or in a Hazelcast cluster if <code class="lang-java">USE_HAZELCAST</code> is set.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
