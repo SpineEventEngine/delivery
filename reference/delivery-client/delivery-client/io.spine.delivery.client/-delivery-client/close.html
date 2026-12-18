@@ -45,7 +45,7 @@
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
         <div class="library-version" id="library-version">
-0.25.0        </div>
+0.26.0        </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
                 <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true"
@@ -110,7 +110,7 @@
   <div class="cover ">
     <h1 class="cover"><span><span>close</span></span></h1>
   </div>
-  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":client:delivery-client/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="close.html"><span class="token function">close</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div><p class="paragraph">Closes this client, shutting down the channel if this client <span data-unresolved-link="io.spine.delivery.client/DeliveryClient/ownsChannel/#/PointingToDeclaration/">owns</span> it. </p><p class="paragraph">The shutdown is graceful: in-flight calls are given {@value #CHANNEL_SHUTDOWN_TIMEOUT_SECONDS} seconds to complete before the channel is terminated forcefully. </p><p class="paragraph">Closing a client created over a caller-supplied channel is a no-op: such a channel may be shared with other clients, and only its owner knows when all of them are done with it.</p></div></div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":client:delivery-client/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="close.html"><span class="token function">close</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div><p class="paragraph">Closes this client: ends its <a href="observe-available-shards.html">observations</a>, and shuts down the channel if this client <span data-unresolved-link="io.spine.delivery.client/DeliveryClient/ownsChannel/#/PointingToDeclaration/">owns</span> it. </p><p class="paragraph">The shutdown is graceful: in-flight calls are given {@value #CHANNEL_SHUTDOWN_TIMEOUT_SECONDS} seconds to complete before the channel is terminated forcefully. </p><p class="paragraph">A caller-supplied channel stays open: it may be shared with other clients, and only its owner knows when all of them are done with it.</p></div></div>
 </div>
     <div class="footer">
         <div class="footer--container">

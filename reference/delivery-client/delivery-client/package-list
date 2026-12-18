@@ -9,6 +9,7 @@ $dokka.location:io.spine.delivery.client/DeliveryClient/create/#java.lang.String
 $dokka.location:io.spine.delivery.client/DeliveryClient/create/#java.lang.String#int/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/create.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/find/#io.spine.server.delivery.InboxMessageId/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/find.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/newestMessageToDeliver/#io.spine.server.delivery.ShardIndex/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/newest-message-to-deliver.html
+$dokka.location:io.spine.delivery.client/DeliveryClient/observeAvailableShards/#java.util.function.Consumer<io.spine.server.delivery.ShardIndex>/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/observe-available-shards.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/pickUpShard/#io.spine.server.delivery.ShardIndex#io.spine.server.delivery.WorkerId/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/pick-up-shard.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/readAll/#io.spine.server.delivery.ShardIndex#com.google.protobuf.Timestamp#int/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/read-all.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/readAll/#io.spine.server.delivery.ShardIndex#int/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/read-all.html
@@ -18,6 +19,8 @@ $dokka.location:io.spine.delivery.client/DeliveryClient/removeMessage/#io.spine.
 $dokka.location:io.spine.delivery.client/DeliveryClient/removeMessages/#io.spine.server.delivery.ShardIndex#java.lang.Iterable<io.spine.server.delivery.InboxMessage>/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/remove-messages.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/writeMessage/#io.spine.server.delivery.InboxMessage/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/write-message.html
 $dokka.location:io.spine.delivery.client/DeliveryClient/writeMessages/#io.spine.server.delivery.ShardIndex#java.lang.Iterable<io.spine.server.delivery.InboxMessage>/PointingToDeclaration/delivery-client/io.spine.delivery.client/-delivery-client/write-messages.html
+$dokka.location:io.spine.delivery.client/ShardObservation///PointingToDeclaration/delivery-client/io.spine.delivery.client/-shard-observation/index.html
+$dokka.location:io.spine.delivery.client/ShardObservation/close/#/PointingToDeclaration/delivery-client/io.spine.delivery.client/-shard-observation/close.html
 $dokka.location:io.spine.delivery////PointingToDeclaration/delivery-client/io.spine.delivery/index.html
 $dokka.location:io.spine.delivery/DeliveryBootstrapper///PointingToDeclaration/delivery-client/io.spine.delivery/-delivery-bootstrapper/index.html
 $dokka.location:io.spine.delivery/DeliveryBootstrapper/newInboxClient/#java.util.function.Supplier<io.grpc.ManagedChannel>/PointingToDeclaration/delivery-client/io.spine.delivery/-delivery-bootstrapper/new-inbox-client.html
