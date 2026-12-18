@@ -72,6 +72,17 @@ buildscript {
                     base.format,
                     io.spine.dependency.local.Reflect.lib,
                     io.spine.dependency.local.Compiler.pluginLib,
+                    // The Compiler plugin requests the ToolBase family at its own version,
+                    // while the CoreJvm Compiler plugin requests the pinned one.
+                    io.spine.dependency.local.ToolBase.code,
+                    io.spine.dependency.local.ToolBase.fs,
+                    io.spine.dependency.local.ToolBase.gradlePluginApi,
+                    io.spine.dependency.local.ToolBase.javaCode,
+                    io.spine.dependency.local.ToolBase.jvmTools,
+                    io.spine.dependency.local.ToolBase.pluginBase,
+                    io.spine.dependency.local.ToolBase.protoCode,
+                    io.spine.dependency.local.ToolBase.protobufSetupPlugins,
+                    io.spine.dependency.local.ToolBase.rootGradlePlugins,
                     logging.lib,
                     io.spine.dependency.local.Validation.runtime,
                 )
